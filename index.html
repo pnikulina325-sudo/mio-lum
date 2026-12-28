@@ -1,4 +1,4 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
@@ -397,11 +397,7 @@ async function askLumAI(userText) {
         timer: MOOD_DURATION,
         text: cleanReply
       };
-    } else {
-      console.warn("Пустой ответ от ИИ:", ai);
-      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
-    }
-  } catch (err) {
+    } } catch (err) {
     console.warn("Не удалось достучаться до ИИ:", err);
     return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
