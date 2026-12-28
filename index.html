@@ -411,9 +411,54 @@ function saveMemory() {
   }
 }
 
+let lastReply = "";
+
 function pickRandom(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
+  if (arr.length <= 1) return arr[0] || "";
+  const filtered = arr.filter(item => item !== lastReply);
+  const chosen = filtered[Math.floor(Math.random() * filtered.length)];
+  lastReply = chosen;
+  return chosen;
 }
+
+// Сборщик новых фраз из того, что ты написала
+function generateGrumpyThought(userText) {
+  const words = userText
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .split(/\s+/)
+    .filter(w => w.length >= 4);
+
+  const topic = words.length > 0 ? pickRandom(words) : "тишину";
+
+  const starts = [
+    `Ты снова про «${topic}»?`,
+    `Слово «${topic}» звучит подозрительно знакомо.`,
+    `Знаешь, «${topic}» —`,
+    `Мне нравится, как ты кидаешься словом «${topic}».`,
+    `Если долго смотреть на «${topic}»,`
+  ];
+
+  const middles = [
+    "в этом есть какая-то ленивая поэзия.",
+    "оно обычно всплывает, когда пора спать.",
+    "я бы поспорил, но мне лень менять цвет.",
+    "звучит как проблема будущей тебя.",
+    "даже мои частицы от этого слегка поплыли.",
+    "в темноте такие мысли кажутся глубже, чем они есть."
+  ];
+
+  const ends = [
+    "",
+    " Но я всё равно рядом.",
+    " Выдохни.",
+    " Можешь не объяснять.",
+    " Короче, я задумался."
+  ];
+
+  return `${pickRandom(starts)} ${pickRandom(middles)}${pickRandom(ends)}`.trim();
+}
+
 
 // Умный ответ из базы + команда "запомни:"
 function queryLumBrain(text) {
@@ -526,11 +571,11 @@ async function getSimpleResponse(text) {
   }
 
   return {
-    hue: 180,
-    timer: Math.floor(MOOD_DURATION / 2),
-    text: "*Мягко светится*"
-  };
-}
+  hue: 180 + Math.floor(Math.random() * 100),
+  timer: MOOD_DURATION,
+  text: generateGrumpyThought(text)
+};
+
 
 // ============================================================
 // РЕЧЬ (UI для текста ответа)
