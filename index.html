@@ -129,6 +129,35 @@ class Spark {
     ctx.beginPath();
     ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
     ctx.fill();
+    // ==========================================================
+// АНИМАЦИЯ СЕМАНТИЧЕСКОГО ВЗРЫВА
+// ==========================================================
+if (isExploding) {
+  let elapsed = Date.now() - explosionStartTime;
+  let progress = elapsed / EXPLOSION_DURATION;
+  
+  if (progress >= 1) {
+    isExploding = false;
+    explosionParticles = [];
+  } else {
+    // Люм замирает и дрожит фиолетовым
+    let shakeAmount = Math.sin(elapsed * 0.05) * 3;
+    let shakeX = x + shakeAmount;
+    let shakeY = y + shakeAmount * 0.5;
+    
+    ctx.fillStyle = `hsl(270, 80%, 60%)`;
+    ctx.beginPath();
+    ctx.ellipse(shakeX, shakeY, baseRadius * 0.8, baseRadius * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Рисуем частицы взрыва
+    explosionParticles = explosionParticles.filter(p => p.life > 0);
+    for (let p of explosionParticles) {
+      p.update();
+      p.draw(progress);
+    }
+  }
+}
     ctx.globalAlpha = 1;
   }
 }
@@ -440,6 +469,68 @@ const lumLibrary = [
   { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
   { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
 ];
+  // ==========================================================
+// ГЛУБОКИЕ КОНЦЕПЦИИ (Семантический взрыв)
+// ==========================================================
+const deepConcepts = ["время", "душа", "память", "звезды", "вечность", "смысл", "красота", "тишина"];
+
+let isExploding = false;
+let explosionParticles = [];
+let explosionStartTime = 0;
+const EXPLOSION_DURATION = 3000;
+
+class ExplosionParticle {
+  constructor(startX, startY) {
+    this.x = startX;
+    this.y = startY;
+    let angle = Math.random() * Math.PI * 2;
+    let speed = 2 + Math.random() * 4;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.life = 1.0;
+    this.size = 2 + Math.random() * 3;
+  }
+  
+  update() {
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= 0.003;
+  }
+  
+  draw(progress) {
+    if (progress < 0.5) {
+      ctx.globalAlpha = this.life;
+    } else {
+      let returnProgress = (progress - 0.5) * 2;
+      let targetX = x + (Math.random() - 0.5) * 10;
+      let targetY = y + (Math.random() - 0.5) * 10;
+      this.x += (targetX - this.x) * returnProgress * 0.1;
+      this.y += (targetY - this.y) * returnProgress * 0.1;
+      ctx.globalAlpha = 1 - (1 - this.life) * returnProgress;
+    }
+    
+    let hue = 270 + progress * 60;
+    ctx.fillStyle = `hsl(${hue}, 80%, 60%)`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function triggerSemanticExplosion() {
+  if (isExploding) return;
+  isExploding = true;
+  explosionStartTime = Date.now();
+  explosionParticles = [];
+  let particleCount = 200 + Math.floor(Math.random() * 100);
+  for (let i = 0; i < particleCount; i++) {
+    explosionParticles.push(new ExplosionParticle(x, y));
+  }
+  console.log("*Люм взрывается на сотни искр...*");
+}
 
 
 // ==========================================================
@@ -448,35 +539,39 @@ const lumLibrary = [
 function getSimpleResponse(text) {
   const lowerText = text.toLowerCase();
   
-  // Проходимся по всей библиотеке
-  for (let entry of lumLibrary) {
-    // Проверяем, есть ли хоть одно слово-ключ из массива во введенном тексте
-    if (entry.keywords.some(word => lowerText.includes(word))) {
-      
-      // Собираем результат для анимации
-      const result = {
-        hue: entry.hue !== null ? entry.hue : moodHue, 
-        timer: MOOD_DURATION,
-        text: entry.text || ""
+  // Сначала проверяем глубокие концепции
+  for (let concept of deepConcepts) {
+    if (lowerText.includes(concept)) {
+      triggerSemanticExplosion();
+      return {
+        hue: 270,
+        timer: MOOD_DURATION * 3,
+        text: `*Медленно собирает себя обратно... ты сказала "${concept}"*`
       };
-
-      // СРАЗУ выполняем действие, если оно прописано (например, лететь в центр)
-      if (entry.action && typeof entry.action === 'function') {
-        entry.action(); 
-      }
-      
-      return result; // Нашли совпадение? Выходим!
     }
   }
   
-  // Если ни одно слово не подошло
+  // Потом обычная библиотека
+  for (let entry of lumLibrary) {
+    if (entry.keywords.some(word => lowerText.includes(word))) {
+      const result = {
+        hue: entry.hue !== null ? entry.hue : moodHue,
+        timer: MOOD_DURATION,
+        text: entry.text || ""
+      };
+      if (entry.action && typeof entry.action === 'function') {
+        entry.action();
+      }
+      return result;
+    }
+  }
+  
   return {
     hue: 180,
     timer: Math.floor(MOOD_DURATION / 2),
     text: "*Мягко светится*"
   };
 }
-
 
 // ==========================================================
 // 3. ОБРАБОТЧИК ТЕКСТА (Что происходит при нажатии Enter)
