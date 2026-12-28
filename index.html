@@ -550,10 +550,21 @@ if (brain) {
 }
 
 async function getSimpleResponse(text) {
+  // 1. Сначала новая база и команда "запомни:"
+  const brain = queryLumBrain(text);
+  if (brain) {
+    return {
+      hue: brain.hue,
+      timer: MOOD_DURATION,
+      text: brain.text
+    };
+  }
+
+  // 2. Потом старый словарь и глубокие слова (взрыв)
   const sync = getSimpleResponseSync(text);
   if (sync) return sync;
 
-  // Fallback: классификатор настроения (если уже загрузился)
+  // 3. Fallback: классификатор настроения
   const cls = typeof window.getClassifier === "function" ? window.getClassifier() : null;
   if (cls) {
     try {
@@ -562,6 +573,22 @@ async function getSimpleResponse(text) {
       if (sentiment.label === "NEGATIVE" && sentiment.score > 0.7) {
         return { hue: 240, timer: MOOD_DURATION * 2, text: "*Тихо светится рядом*" };
       }
+      if (sentiment.label === "POSITIVE" && sentiment.score > 0.7) {
+        return { hue: 50, timer: MOOD_DURATION, text: "*Тепло мерцает*" };
+      }
+    } catch (err) {
+      console.warn("Классификатор не смог обработать текст:", err);
+    }
+  }
+
+  // 4. Если ничего не совпало — генерируем мысль
+  return {
+    hue: 180 + Math.floor(Math.random() * 100),
+    timer: MOOD_DURATION,
+    text: generateGrumpyThought(text)
+  };
+}
+
       if (sentiment.label === "POSITIVE" && sentiment.score > 0.7) {
         return { hue: 50, timer: MOOD_DURATION, text: "*Тепло мерцает*" };
       }
