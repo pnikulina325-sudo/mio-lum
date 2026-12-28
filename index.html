@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
@@ -51,28 +51,14 @@ input {
 <div id="lumSpeech"></div>
 <input type="text" id="moodInput" placeholder="Напиши Люму что-нибудь...">
 
-<script type="module">
-import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0-alpha.14";
-
-let classifier = null;
-async function loadModel() {
-  try {
-    console.log("Загружаю мозг для Люма...");
-    classifier = await pipeline(
-      "sentiment-analysis",
-      "Xenova/distilbert-base-uncased-finetuned-sst-2-english"
-    );
-    console.log("Мозг загружен! Люм готов чувствовать.");
-  } catch (err) {
-    console.error("Ошибка загрузки модели:", err);
-  }
-}
-loadModel();
-
-window.getClassifier = () => classifier;
-</script>
-
 <script>
+// ============================================================
+// НАСТРОЙКИ ИИ
+// ============================================================
+
+const WORKER_URL = "https://sparkling-dream-c7be.pnikulina325.workers.dev";
+const SYSTEM_PROMPT = "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды.";
+
 // ============================================================
 // КОНСТАНТЫ И СОСТОЯНИЕ
 // ============================================================
@@ -132,7 +118,7 @@ let behaviorDuration = 0;
 let spiralPhase = 0;
 let huntTarget = null;
 
-// Загрузка сохранения (защищено от битого JSON)
+// Загрузка сохранения
 let saved = {};
 try {
   saved = JSON.parse(localStorage.getItem("creatureState")) || {};
@@ -173,7 +159,7 @@ function saveState() {
 }
 
 // ============================================================
-// ВЗРЫВ
+// ВЗРЫВ (ВИЗУАЛЬНЫЙ ЭФФЕКТ)
 // ============================================================
 
 const deepConcepts = ["время", "душа", "память", "звезды", "вечность", "смысл", "красота", "тишина"];
@@ -233,7 +219,6 @@ function triggerSemanticExplosion() {
   for (let i = 0; i < particleCount; i++) {
     explosionParticles.push(new ExplosionParticle(x, y));
   }
-  console.log("*Люм взрывается на сотни искр...*");
 }
 
 // ============================================================
@@ -337,316 +322,46 @@ function pickNewBehavior() {
 }
 
 // ============================================================
-// БИБЛИОТЕКА ОТВЕТОВ
+// ЗАПРОС К CLOUDFLARE WORKER (ТОЛЬКО ИИ)
 // ============================================================
 
-const lumLibrary = [
-  { keywords: ["привет", "здравствуй", "кукусик", "hello"], hue: 50, text: "*Радостно пульсирует*" },
-  { keywords: ["пока", "до свидания", "bay", "sleep"], hue: 220, text: "*Медленно тускнеет* До встречи..." },
-  { keywords: ["спасибо", "cool", "круто", "класс"], hue: 100, text: "*Довольно мерцает*" },
-  { keywords: ["грустно", "одиноко", "плохо", "sad"], hue: 240, text: "*Тихо светится рядом*" },
-  { keywords: ["страшно", "боюсь", "dark", "темно"], hue: 260, text: "*Становится ярче, чтобы прогнать тени*" },
-  { keywords: ["ура", "получилось", "win", "yes"], hue: 40, text: "*Взрывается салютом из искр*" },
-  { keywords: ["сюда", "ко мне", "лети", "come"], action: () => { targetX = canvas.width / 2; targetY = canvas.height / 2; } },
-  { keywords: ["прячься", "уйди", "hide"], alpha: 0.1, text: "*Растворяется в темноте*" },
-  { keywords: ["танец", "танцуй", "dance"], action: () => { behaviorMode = "dance"; behaviorTimer = 0; } },
-  { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
-  { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
-];
-
-// ============================================================
-// БАЗА ЗНАНИЙ ЛЮМА (философско-вредная)
-// ============================================================
-
-const defaultKnowledge = [
-  { tags: ["смысл", "жизн", "зачем", "почему"], hue: 270, replies: [
-    "Смысл не находят, его либо выдумывают, либо делают вид, что он был.",
-    "Опять про смысл? Ты бы лучше воды попила.",
-    "Если б у всего был смысл, жить было бы до неприличия скучно."
-  ]},
-  { tags: ["устал", "выгор", "сил нет", "заеб", "тяжел"], hue: 230, replies: [
-    "Лежать в темноте и смотреть в потолок — тоже форма сопротивления.",
-    "Ты не обязана быть продуктивным механизмом. Я вот вообще пятно света.",
-    "Выдыхай. Мир не рухнет, если ты сегодня на него забьёшь."
-  ]},
-  { tags: ["книг", "чита", "текст", "истори"], hue: 45, replies: [
-    "О, книжки! Кидай сюда мысль через «запомни: ...», я переварю.",
-    "Буквы — это просто чужие мысли в консервах. Вкусные, иногда просроченные."
-  ]},
-  { tags: ["привет", "ку", "здрав"], hue: 55, replies: [
-    "Ну привет. С чем пожаловала, с жалобами или с делом?",
-    "Я уж думал, ты про меня забыла. Светись тут один..."
-  ]},
-  { tags: ["кто ты", "что ты", "люм"], hue: 280, replies: [
-    "Люм. Сгусток внимания, немного сарказма и баги, которые ты не починила.",
-    "Местная форма цифровой жизни с заниженными ожиданиями."
-  ]},
-  { tags: ["скуч", "делать"], hue: 200, replies: [
-    "Погоняй меня курсором или научи новой цитате. Всё лучше, чем просто тупить.",
-    "Скука — это когда мозг просит покормить его чем-то странным."
-  ]}
-];
-
-const idleThoughts = [
-  "Тишина. Подозрительная, но уютная.",
-  "Интересно, куда пропадают закрытые вкладки...",
-  "Ты там ещё живая или уже слилась с диваном?",
-  "Иногда я просто летаю. Не всё должно быть полезным."
-];
-
-// Загрузка сохранённых фраз из localStorage
-let customMemory = [];
-try {
-  customMemory = JSON.parse(localStorage.getItem("lumMemory")) || [];
-} catch (e) {
-  customMemory = [];
-}
-
-function saveMemory() {
-  try {
-    localStorage.setItem("lumMemory", JSON.stringify(customMemory));
-  } catch (e) {
-    console.warn("Не удалось сохранить память Люма:", e);
-  }
-}
-
-let lastReply = "";
-
-function pickRandom(arr) {
-  if (arr.length <= 1) return arr[0] || "";
-  const filtered = arr.filter(item => item !== lastReply);
-  const chosen = filtered[Math.floor(Math.random() * filtered.length)];
-  lastReply = chosen;
-  return chosen;
-}
-
-// Сборщик новых фраз из того, что ты написала
-function generateGrumpyThought(userText) {
-  const words = userText
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .split(/\s+/)
-    .filter(w => w.length >= 4);
-
-  const topic = words.length > 0 ? pickRandom(words) : "тишину";
-
-  const starts = [
-    `Ты снова про «${topic}»?`,
-    `Слово «${topic}» звучит подозрительно знакомо.`,
-    `Знаешь, «${topic}» —`,
-    `Мне нравится, как ты кидаешься словом «${topic}».`,
-    `Если долго смотреть на «${topic}»,`
-  ];
-
-  const middles = [
-    "в этом есть какая-то ленивая поэзия.",
-    "оно обычно всплывает, когда пора спать.",
-    "я бы поспорил, но мне лень менять цвет.",
-    "звучит как проблема будущей тебя.",
-    "даже мои частицы от этого слегка поплыли.",
-    "в темноте такие мысли кажутся глубже, чем они есть."
-  ];
-
-  const ends = [
-    "",
-    " Но я всё равно рядом.",
-    " Выдохни.",
-    " Можешь не объяснять.",
-    " Короче, я задумался."
-  ];
-
-  return `${pickRandom(starts)} ${pickRandom(middles)}${pickRandom(ends)}`.trim();
-}
-
-// Умный ответ из базы + команда "запомни:"
-function queryLumBrain(text){return null;}
-// ============================================================
-// ПОДКЛЮЧЕНИЕ К OPENROUTER (КЛЮЧ ХРАНИТСЯ ЛОКАЛЬНО)
-// ============================================================
-
-let openRouterKey = localStorage.getItem("lumOpenRouterKey") || "";
-// Бесплатная модель (если вдруг станет недоступна, можно поменять на любую с :free)
-const LUM_MODEL = "openrouter/free";
-
-async function askOpenRouter(userText) {
-  if (!openRouterKey) return null;
-
-  try {
-    const res = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${openRouterKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: LUM_MODEL,
-        max_tokens: 120,
-        messages: [
-          {
-            role: "system",
-            content: "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды."
-          },
-          { role: "user", content: userText }
-        ]
-      })
-    });
-
-    if (!res.ok) {
-      console.warn("OpenRouter вернул ошибку:", res.status);
-      return null;
-    }
-
-    const data = await res.json();
-    const reply = data?.choices?.[0]?.message?.content?.trim();
-    return reply || null;
-  } catch (err) {
-    console.warn("Не удалось достучаться до OpenRouter:", err);
-    return null;
-  }
-}
-  // Команда обучения: "запомни: тег | фраза" или просто "запомни: фраза"
-  if (lower.startsWith("запомни:") || lower.startsWith("учи:")) {
-    const body = clean.replace(/^(запомни|учи):/i, "").trim();
-    if (!body) return { hue: 200, text: "И что мне запоминать? Пустоту?" };
-
-    let tags = [];
-    let phrase = body;
-    if (body.includes("|")) {
-      const parts = body.split("|");
-      tags = parts[0].toLowerCase().split(",").map(t => t.trim()).filter(Boolean);
-      phrase = parts.slice(1).join("|").trim();
-    } else {
-      tags = lower
-        .replace(/^(запомни|учи):/i, "")
-        .replace(/[^\p{L}\p{N}\s]/gu, "")
-        .split(/\s+/)
-        .filter(w => w.length >= 4)
-        .map(w => w.slice(0, 5));
-    }
-
-    customMemory.push({ tags, reply: phrase });
-    saveMemory();
-    return { hue: 120, text: `Ладно, записал на подкорку:\n«${phrase}»` };
-  }
-
-  // Поиск по запомненным фразам
-  const memMatches = customMemory.filter(item =>
-    item.tags.some(tag => lower.includes(tag))
-  );
-  if (memMatches.length > 0) {
-    return { hue: 290, text: pickRandom(memMatches).reply };
-  }
-
-  // Поиск по встроенной базе
-  for (let entry of defaultKnowledge) {
-    if (entry.tags.some(tag => lower.includes(tag))) {
-      return { hue: entry.hue, text: pickRandom(entry.replies) };
-    }
-  }
-
-  return null;
-}
-// ============================================================
-// ПОДКЛЮЧЕНИЕ К OPENROUTER (КЛЮЧ ХРАНИТСЯ ЛОКАЛЬНО)
-// ============================================================
-
-let openRouterKey = localStorage.getItem("lumOpenRouterKey") || "";
-const LUM_MODEL = "openrouter/free";
-
-async function askOpenRouter(userText) {
-  if (!openRouterKey) return null;
-
-  try {
-    const res = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${openRouterKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: LUM_MODEL,
-        max_tokens: 120,
-        messages: [
-          {
-            role: "system",
-            content: "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды."
-          },
-          { role: "user", content: userText }
-        ]
-      })
-    });
-
-    if (!res.ok) {
-      console.warn("OpenRouter вернул ошибку:", res.status);
-      return null;
-    }
-
-    const data = await res.json();
-    const reply = data?.choices?.[0]?.message?.content?.trim();
-    return reply || null;
-  } catch (err) {
-    console.warn("Не удалось достучаться до OpenRouter:", err);
-    return null;
-  }
-}
-function getSimpleResponseSync(text) { return null; }.
-  }
-
-  return null;
-}
-
-async function getSimpleResponse(text) {
-  const clean = text.trim();
-  const lower = clean.toLowerCase();
-
-  // Команда для сохранения ключа прямо в браузер
-  if (lower.startsWith("ключ:")) {
-    const key = clean.replace(/^ключ:/i, "").trim();
-    if (!key) {
-      localStorage.removeItem("lumOpenRouterKey");
-      openRouterKey = "";
-      return { hue: 200, timer: MOOD_DURATION, text: "Ключ стёрт. Снова думаю своими искрами." };
-    }
-    openRouterKey = key;
-    localStorage.setItem("lumOpenRouterKey", key);
-    return { hue: 120, timer: MOOD_DURATION, text: "Ключ сохранил локально. Попробуй что-нибудь спросить." };
-  }
-
-  // Команда "запомни:" работает всегда локально
-  if (lower.startsWith("запомни:") || lower.startsWith("учи:")) {
-    const brain = queryLumBrain(text);
-    if (brain) return { hue: brain.hue, timer: MOOD_DURATION, text: brain.text };
-  }
-
-  // Если ключ есть — сначала пробуем реальный API
-if (openRouterKey) {
+async function askLumAI(userText) {
   showSpeech("*Думаю...*");
+
   try {
-    const response = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev", {
+    const response = await fetch(WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: [{ role: "user", content: text }]
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userText }
+        ]
       })
     });
-    if (response.ok) {
-      const ai = await response.json();
-      if (ai.response) {
-        return { hue: 180, timer: MOOD_DURATION, text: ai.response };
-      }
+
+    if (!response.ok) {
+      console.warn("Ошибка Cloudflare Worker:", response.status);
+      return { hue: 0, timer: MOOD_DURATION, text: "Что-то с сервером... (" + response.status + ")" };
+    }
+
+    const ai = await response.json();
+    const reply = ai.response || ai.result?.response || ai.choices?.[0]?.message?.content;
+
+    if (reply) {
+      return {
+        hue: 160 + Math.floor(Math.random() * 140),
+        timer: MOOD_DURATION,
+        text: reply.trim()
+      };
+    } else {
+      console.warn("Пустой ответ от ИИ:", ai);
+      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
     }
   } catch (err) {
-    console.warn("API недоступен, отвечаю локально:", err);
+    console.warn("Не удалось достучаться до ИИ:", err);
+    return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
-}
-const sync = getSimpleResponseSync(text);
-if (sync) return sync;
-
-return {
-  hue: 180 + Math.floor(Math.random() * 100),
-  timer: MOOD_DURATION,
-  text: generateGrumpyThought(text)
-};
 }
 
 // ============================================================
@@ -662,7 +377,7 @@ function showSpeech(text) {
   speech.classList.add("visible");
   updateSpeechPosition();
   clearTimeout(speechTimeout);
-  speechTimeout = setTimeout(() => speech.classList.remove("visible"), 4000);
+  speechTimeout = setTimeout(() => speech.classList.remove("visible"), 7000);
 }
 
 function updateSpeechPosition() {
@@ -749,7 +464,7 @@ function animate() {
         }
 
         let dx = wanderTargetX - x;
-                let dy = wanderTargetY - y;
+        let dy = wanderTargetY - y;
         let acceleration = 0.001 + edgeFactor * 0.0005;
         vx += dx * acceleration;
         vy += dy * acceleration;
@@ -925,6 +640,7 @@ function animate() {
 // ============================================================
 // ОБРАБОТЧИК ВВОДА
 // ============================================================
+
 const input = document.getElementById("moodInput");
 
 input.addEventListener("keydown", async (e) => {
@@ -935,17 +651,28 @@ input.addEventListener("keydown", async (e) => {
     console.log("Ты говоришь Люму:", text);
     input.value = "";
 
-    const reaction = await askOpenRouter(text); // <-- или getSimpleResponseSync(text)
+    // Если в тексте есть глубокие понятия — запускаем красивый взрыв
+    const lowerText = text.toLowerCase();
+    if (deepConcepts.some(word => lowerText.includes(word))) {
+      triggerSemanticExplosion();
+    }
 
-    if (!reaction) return; // защита, если ответ не пришёл
+    const reaction = await askLumAI(text);
+    if (!reaction) return;
 
     moodHue = reaction.hue;
     moodTimer = reaction.timer;
 
     showSpeech(reaction.text);
-    console.log(reaction.text);
+    console.log("Люм отвечает:", reaction.text);
   }
 });
+
+// ============================================================
+// УХОД И ВОЗВРАЩЕНИЕ ПОЛЬЗОВАТЕЛЯ
+// ============================================================
+
+window.addEventListener("mouseleave", () => {
   console.log("Пользователь ушел... Люм встревожен.");
   moodHue = 0;
   moodTimer = MOOD_DURATION * 2;
@@ -960,20 +687,6 @@ window.addEventListener("mouseenter", () => {
   moodHue = 50;
   moodTimer = MOOD_DURATION;
 });
-
-// ============================================================
-// СЛУЧАЙНЫЕ МЫСЛИ В ТИШИНЕ
-// ============================================================
-
-setInterval(() => {
-  const idleLong = Date.now() - lastMouseMove > 25000;
-  if (idleLong && Math.random() < 0.35) {
-    const pool = customMemory.length > 0 && Math.random() < 0.5
-      ? customMemory.map(m => m.reply)
-      : idleThoughts;
-    showSpeech(pickRandom(pool));
-  }
-}, 20000);
 
 // ============================================================
 // СТАРТ
