@@ -462,7 +462,50 @@ function generateGrumpyThought(userText) {
 function queryLumBrain(text) {
   const clean = text.trim();
   const lower = clean.toLowerCase();
+// ============================================================
+// ПОДКЛЮЧЕНИЕ К OPENROUTER (КЛЮЧ ХРАНИТСЯ ЛОКАЛЬНО)
+// ============================================================
 
+let openRouterKey = localStorage.getItem("lumOpenRouterKey") || "";
+// Бесплатная модель (если вдруг станет недоступна, можно поменять на любую с :free)
+const LUM_MODEL = "openrouter/free";
+
+async function askOpenRouter(userText) {
+  if (!openRouterKey) return null;
+
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${openRouterKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: LUM_MODEL,
+        max_tokens: 120,
+        messages: [
+          {
+            role: "system",
+            content: "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды."
+          },
+          { role: "user", content: userText }
+        ]
+      })
+    });
+
+    if (!res.ok) {
+      console.warn("OpenRouter вернул ошибку:", res.status);
+      return null;
+    }
+
+    const data = await res.json();
+    const reply = data?.choices?.[0]?.message?.content?.trim();
+    return reply || null;
+  } catch (err) {
+    console.warn("Не удалось достучаться до OpenRouter:", err);
+    return null;
+  }
+}
   // Команда обучения: "запомни: тег | фраза" или просто "запомни: фраза"
   if (lower.startsWith("запомни:") || lower.startsWith("учи:")) {
     const body = clean.replace(/^(запомни|учи):/i, "").trim();
@@ -537,15 +580,56 @@ function getSimpleResponseSync(text) {
 }
 
 async function getSimpleResponse(text) {
-  // 1. Сначала новая база и команда "запомни:"
+  const clean = text.trim();
+  const lower = clean.toLowerCase();
+
+  // Команда для сохранения ключа прямо в браузер
+  if (lower.startsWith("ключ:")) {
+    const key = clean.replace(/^ключ:/i, "").trim();
+    if (!key) {
+      localStorage.removeItem("lumOpenRouterKey");
+      openRouterKey = "";
+      return { hue: 200, timer: MOOD_DURATION, text: "Ключ стёрт. Снова думаю своими искрами." };
+    }
+    openRouterKey = key;
+    localStorage.setItem("lumOpenRouterKey", key);
+    return { hue: 120, timer: MOOD_DURATION, text: "Ключ сохранил локально. Попробуй что-нибудь спросить." };
+  }
+
+  // Команда "запомни:" работает всегда локально
+  if (lower.startsWith("запомни:") || lower.startsWith("учи:")) {
+    const brain = queryLumBrain(text);
+    if (brain) return { hue: brain.hue, timer: MOOD_DURATION, text: brain.text };
+  }
+
+  // Если ключ есть — сначала пробуем реальный API
+  if (openRouterKey) {
+    showSpeech("*Думаю...*");
+    const aiReply = await askOpenRouter(text);
+    if (aiReply) {
+      return {
+        hue: 190 + Math.floor(Math.random() * 90),
+        timer: MOOD_DURATION * 1.5,
+        text: aiReply
+      };
+    }
+  }
+
+  // Fallback: если ключа нет или запрос не прошёл
   const brain = queryLumBrain(text);
   if (brain) {
-    return {
-      hue: brain.hue,
-      timer: MOOD_DURATION,
-      text: brain.text
-    };
+    return { hue: brain.hue, timer: MOOD_DURATION, text: brain.text };
   }
+
+  const sync = getSimpleResponseSync(text);
+  if (sync) return sync;
+
+  return {
+    hue: 180 + Math.floor(Math.random() * 100),
+    timer: MOOD_DURATION,
+    text: generateGrumpyThought(text)
+  };
+}
 
   // 2. Потом старый словарь и глубокие слова (взрыв)
   const sync = getSimpleResponseSync(text);
