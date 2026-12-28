@@ -12,12 +12,39 @@ input {
   background:rgba(255,255,255,0.9); width:80%; max-width:400px; text-align:center;
 }
 #lumSpeech {
-  position:absolute; bottom:80px; left:50%; transform:translateX(-50%);
-  color:rgba(255,255,255,0.95); font-family:sans-serif; font-size:14px;
-  padding:8px 18px; border-radius:16px; background:rgba(0,0,0,0.55);
-  max-width:80%; text-align:center; opacity:0; transition:opacity 0.3s;
-  pointer-events:none; white-space:pre-wrap;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  color: rgba(255, 255, 255, 0.95);
+  font-family: sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  padding: 9px 14px;
+  border-radius: 16px;
+  background: rgba(15, 15, 25, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px);
+  max-width: 240px;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+  white-space: pre-wrap;
+  z-index: 10;
 }
+#lumSpeech.visible { opacity: 1; }
+#lumSpeech::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 6px 6px 0;
+  border-style: solid;
+  border-color: rgba(15, 15, 25, 0.78) transparent transparent;
+}
+
 #lumSpeech.visible { opacity:1; }
 </style>
 </head>
@@ -328,8 +355,126 @@ const lumLibrary = [
   { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
   { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
 ];
+// ============================================================
+// БАЗА ЗНАНИЙ ЛЮМА (философско-вредная)
+// ============================================================
+
+const defaultKnowledge = [
+  { tags: ["смысл", "жизн", "зачем", "почему"], hue: 270, replies: [
+    "Смысл не находят, его либо выдумывают, либо делают вид, что он был.",
+    "Опять про смысл? Ты бы лучше воды попила.",
+    "Если б у всего был смысл, жить было бы до неприличия скучно."
+  ]},
+  { tags: ["устал", "выгор", "сил нет", "заеб", "тяжел"], hue: 230, replies: [
+    "Лежать в темноте и смотреть в потолок — тоже форма сопротивления.",
+    "Ты не обязана быть продуктивным механизмом. Я вот вообще пятно света.",
+    "Выдыхай. Мир не рухнет, если ты сегодня на него забьёшь."
+  ]},
+  { tags: ["книг", "чита", "текст", "истори"], hue: 45, replies: [
+    "О, книжки! Кидай сюда мысль через «запомни: ...», я переварю.",
+    "Буквы — это просто чужие мысли в консервах. Вкусные, иногда просроченные."
+  ]},
+  { tags: ["привет", "ку", "здрав"], hue: 55, replies: [
+    "Ну привет. С чем пожаловала, с жалобами или с делом?",
+    "Я уж думал, ты про меня забыла. Светись тут один..."
+  ]},
+  { tags: ["кто ты", "что ты", "люм"], hue: 280, replies: [
+    "Люм. Сгусток внимания, немного сарказма и баги, которые ты не починила.",
+    "Местная форма цифровой жизни с заниженными ожиданиями."
+  ]},
+  { tags: ["скуч", "делать"], hue: 200, replies: [
+    "Погоняй меня курсором или научи новой цитате. Всё лучше, чем просто тупить.",
+    "Скука — это когда мозг просит покормить его чем-то странным."
+  ]}
+];
+
+const idleThoughts = [
+  "Тишина. Подозрительная, но уютная.",
+  "Интересно, куда пропадают закрытые вкладки...",
+  "Ты там ещё живая или уже слилась с диваном?",
+  "Иногда я просто летаю. Не всё должно быть полезным."
+];
+
+// Загрузка твоих сохранённых фраз из localStorage
+let customMemory = [];
+try {
+  customMemory = JSON.parse(localStorage.getItem("lumMemory")) || [];
+} catch (e) {
+  customMemory = [];
+}
+
+function saveMemory() {
+  try {
+    localStorage.setItem("lumMemory", JSON.stringify(customMemory));
+  } catch (e) {
+    console.warn("Не удалось сохранить память Люма:", e);
+  }
+}
+
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// Умный ответ из базы + команда "запомни:"
+function queryLumBrain(text) {
+  const clean = text.trim();
+  const lower = clean.toLowerCase();
+
+  // Команда обучения: "запомни: тег | фраза" или просто "запомни: фраза"
+  if (lower.startsWith("запомни:") || lower.startsWith("учи:")) {
+    const body = clean.replace(/^(запомни|учи):/i, "").trim();
+    if (!body) return { hue: 200, text: "И что мне запоминать? Пустоту?" };
+
+    let tags = [];
+    let phrase = body;
+    if (body.includes("|")) {
+      const parts = body.split("|");
+      tags = parts[0].toLowerCase().split(",").map(t => t.trim()).filter(Boolean);
+      phrase = parts.slice(1).join("|").trim();
+    } else {
+      // Если теги не указаны — берём длинные слова как ассоциации
+      tags = lower
+        .replace(/^(запомни|учи):/i, "")
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
+        .split(/\s+/)
+        .filter(w => w.length >= 4)
+        .map(w => w.slice(0, 5));
+    }
+
+    customMemory.push({ tags, reply: phrase });
+    saveMemory();
+    return { hue: 120, text: `Ладно, записал на подкорку:\n«${phrase}»` };
+  }
+
+  // Поиск по твоим запомненным фразам
+  const memMatches = customMemory.filter(item =>
+    item.tags.some(tag => lower.includes(tag))
+  );
+  if (memMatches.length > 0) {
+    return { hue: 290, text: pickRandom(memMatches).reply };
+  }
+
+  // Поиск по встроенной базе
+  for (let entry of defaultKnowledge) {
+    if (entry.tags.some(tag => lower.includes(tag))) {
+      return { hue: entry.hue, text: pickRandom(entry.replies) };
+    }
+  }
+
+  return null;
+}
+
 
 function getSimpleResponseSync(text) {
+  const brain = queryLumBrain(text);
+if (brain) {
+  return {
+    hue: brain.hue,
+    timer: MOOD_DURATION,
+    text: brain.text
+  };
+}
+
   const lowerText = text.toLowerCase();
 
   for (let concept of deepConcepts) {
@@ -650,6 +795,13 @@ function animate() {
     s.update();
     s.draw();
   }
+function updateSpeechPosition() {
+  if (!speech.classList.contains("visible")) return;
+  const clampedX = Math.max(130, Math.min(canvas.width - 130, x));
+  const clampedY = Math.max(90, Math.min(canvas.height - 80, y - 48));
+  speech.style.left = clampedX + "px";
+  speech.style.top = clampedY + "px";
+}
 
   requestAnimationFrame(animate);
 }
