@@ -325,8 +325,42 @@ function pickNewBehavior() {
 // ЗАПРОС К CLOUDFLARE WORKER (ТОЛЬКО ИИ)
 // ============================================================
 
+// ============================================================
+// ПАМЯТЬ (20 последних сообщений) И ЗАПРОС К CLOUDFLARE WORKER
+// ============================================================
+
+let chatHistory = [];
+try {
+  chatHistory = JSON.parse(localStorage.getItem("lumChatHistory")) || [];
+} catch (e) {
+  chatHistory = [];
+}
+
+function saveChatHistory() {
+  try {
+    localStorage.setItem("lumChatHistory", JSON.stringify(chatHistory));
+  } catch (e) {
+    console.warn("Не удалось сохранить историю чата:", e);
+  }
+}
+
 async function askLumAI(userText) {
   showSpeech("*Думаю...*");
+
+  // Команда для сброса памяти, если Люм начнёт тупить или надоест старый контекст
+  if (userText.toLowerCase() === "забудь всё" || userText.toLowerCase() === "сброс памяти") {
+    chatHistory = [];
+    localStorage.removeItem("lumChatHistory");
+    return { hue: 200, timer: MOOD_DURATION, text: "Окей, память стёр. Начинаем с чистого листа." };
+  }
+
+  // Добавляем твоё новое сообщение в память
+  chatHistory.push({ role: "user", content: userText });
+
+  // Оставляем только последние 20 сообщений
+  if (chatHistory.length > 40) {
+    chatHistory = chatHistory.slice(-20);
+  }
 
   try {
     const response = await fetch(WORKER_URL, {
@@ -335,7 +369,7 @@ async function askLumAI(userText) {
       body: JSON.stringify({
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: userText }
+          ...chatHistory
         ]
       })
     });
@@ -349,12 +383,30 @@ async function askLumAI(userText) {
     const reply = ai.response || ai.result?.response || ai.choices?.[0]?.message?.content;
 
     if (reply) {
+      const cleanReply = reply.trim();
+
+      // Сохраняем ответ Люма в память
+      chatHistory.push({ role: "assistant", content: cleanReply });
+      if (chatHistory.length > 40) {
+        chatHistory = chatHistory.slice(-20);
+      }
+      saveChatHistory();
+
       return {
         hue: 160 + Math.floor(Math.random() * 140),
         timer: MOOD_DURATION,
-        text: reply.trim()
+        text: cleanReply
       };
     } else {
+      console.warn("Пустой ответ от ИИ:", ai);
+      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
+    }
+  } catch (err) {
+    console.warn("Не удалось достучаться до ИИ:", err);
+    return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
+  }
+}
+  else {
       console.warn("Пустой ответ от ИИ:", ai);
       return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
     }
