@@ -652,7 +652,7 @@ async function getSimpleResponse(text) {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     messages: [{ role: "user", content: text }]
-  })
+    }}
 });
 const ai = await response.json();
 const u = ai.response;
