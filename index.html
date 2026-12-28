@@ -589,31 +589,7 @@ async function askOpenRouter(userText) {
     return null;
   }
 }
-function getSimpleResponseSync(text) {
-  const lowerText = text.toLowerCase();
-
-  for (let concept of deepConcepts) {
-    if (lowerText.includes(concept)) {
-      triggerSemanticExplosion();
-      return {
-        hue: 270,
-        timer: MOOD_DURATION * 3,
-        text: `*Медленно собирает себя обратно... ты сказала "${concept}"*`
-      };
-    }
-  }
-
-  for (let entry of lumLibrary) {
-    if (entry.keywords.some(word => lowerText.includes(word))) {
-      if (entry.action && typeof entry.action === "function") {
-        entry.action();
-      }
-      return {
-        hue: entry.hue ?? moodHue ?? 180,
-        timer: MOOD_DURATION,
-        text: entry.text || ""
-      };
-    }
+function getSimpleResponseSync(text) { return null; }.
   }
 
   return null;
