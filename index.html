@@ -44,8 +44,6 @@ input {
   border-style: solid;
   border-color: rgba(15, 15, 25, 0.78) transparent transparent;
 }
-
-#lumSpeech.visible { opacity:1; }
 </style>
 </head>
 <body>
@@ -355,6 +353,7 @@ const lumLibrary = [
   { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
   { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
 ];
+
 // ============================================================
 // БАЗА ЗНАНИЙ ЛЮМА (философско-вредная)
 // ============================================================
@@ -395,7 +394,7 @@ const idleThoughts = [
   "Иногда я просто летаю. Не всё должно быть полезным."
 ];
 
-// Загрузка твоих сохранённых фраз из localStorage
+// Загрузка сохранённых фраз из localStorage
 let customMemory = [];
 try {
   customMemory = JSON.parse(localStorage.getItem("lumMemory")) || [];
@@ -459,7 +458,6 @@ function generateGrumpyThought(userText) {
   return `${pickRandom(starts)} ${pickRandom(middles)}${pickRandom(ends)}`.trim();
 }
 
-
 // Умный ответ из базы + команда "запомни:"
 function queryLumBrain(text) {
   const clean = text.trim();
@@ -477,7 +475,6 @@ function queryLumBrain(text) {
       tags = parts[0].toLowerCase().split(",").map(t => t.trim()).filter(Boolean);
       phrase = parts.slice(1).join("|").trim();
     } else {
-      // Если теги не указаны — берём длинные слова как ассоциации
       tags = lower
         .replace(/^(запомни|учи):/i, "")
         .replace(/[^\p{L}\p{N}\s]/gu, "")
@@ -491,7 +488,7 @@ function queryLumBrain(text) {
     return { hue: 120, text: `Ладно, записал на подкорку:\n«${phrase}»` };
   }
 
-  // Поиск по твоим запомненным фразам
+  // Поиск по запомненным фразам
   const memMatches = customMemory.filter(item =>
     item.tags.some(tag => lower.includes(tag))
   );
@@ -509,17 +506,7 @@ function queryLumBrain(text) {
   return null;
 }
 
-
 function getSimpleResponseSync(text) {
-  const brain = queryLumBrain(text);
-if (brain) {
-  return {
-    hue: brain.hue,
-    timer: MOOD_DURATION,
-    text: brain.text
-  };
-}
-
   const lowerText = text.toLowerCase();
 
   for (let concept of deepConcepts) {
@@ -589,33 +576,28 @@ async function getSimpleResponse(text) {
   };
 }
 
-      if (sentiment.label === "POSITIVE" && sentiment.score > 0.7) {
-        return { hue: 50, timer: MOOD_DURATION, text: "*Тепло мерцает*" };
-      }
-    } catch (err) {
-      console.warn("Классификатор не смог обработать текст:", err);
-    }
-  }
-
-  return {
-  hue: 180 + Math.floor(Math.random() * 100),
-  timer: MOOD_DURATION,
-  text: generateGrumpyThought(text)
-};
-
-
 // ============================================================
 // РЕЧЬ (UI для текста ответа)
 // ============================================================
 
 const speech = document.getElementById("lumSpeech");
 let speechTimeout = null;
+
 function showSpeech(text) {
   if (!text) return;
   speech.textContent = text;
   speech.classList.add("visible");
+  updateSpeechPosition();
   clearTimeout(speechTimeout);
-  speechTimeout = setTimeout(() => speech.classList.remove("visible"), 3000);
+  speechTimeout = setTimeout(() => speech.classList.remove("visible"), 4000);
+}
+
+function updateSpeechPosition() {
+  if (!speech.classList.contains("visible")) return;
+  const clampedX = Math.max(130, Math.min(canvas.width - 130, x));
+  const clampedY = Math.max(90, Math.min(canvas.height - 80, y - 48));
+  speech.style.left = clampedX + "px";
+  speech.style.top = clampedY + "px";
 }
 
 // ============================================================
@@ -628,7 +610,6 @@ function animate() {
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Затухание скорости мыши (она могла остановиться)
   mouseSpeed *= 0.85;
 
   heat -= 0.02;
@@ -695,7 +676,7 @@ function animate() {
         }
 
         let dx = wanderTargetX - x;
-        let dy = wanderTargetY - y;
+                let dy = wanderTargetY - y;
         let acceleration = 0.001 + edgeFactor * 0.0005;
         vx += dx * acceleration;
         vy += dy * acceleration;
@@ -713,7 +694,7 @@ function animate() {
         let dy = spiralY - y;
         vx += dx * 0.001;
         vy += dy * 0.001;
-      } else if (behaviorMode === "hunt") {
+      } else if (behaviorMode === "hunt" && huntTarget) {
         let dx = huntTarget.x - x;
         let dy = huntTarget.y - y;
         vx += dx * 0.002;
@@ -785,11 +766,9 @@ function animate() {
   let edgeFactorLocal = 1 - Math.min(1, distToEdgeLocal / maxDistLocal);
 
   if (speed > 1.5) {
-    // Режим движения: цвет от скорости
     movementHue += speed * 0.5;
     hue = movementHue % 360;
   } else {
-    // Режим покоя: тепло + близость к краю
     if (heat < 50) {
       baseHue = 240 + Math.sin(pulse) * 10;
     } else {
@@ -842,7 +821,6 @@ function animate() {
       isExploding = false;
       explosionParticles = [];
     } else {
-      // Люм замирает и дрожит фиолетовым
       let shakeAmount = Math.sin(elapsed * 0.05) * 3;
       let shakeX = x + shakeAmount;
       let shakeY = y + shakeAmount * 0.5;
@@ -852,7 +830,6 @@ function animate() {
       ctx.ellipse(shakeX, shakeY, baseRadius * 0.8, baseRadius * 0.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Частицы взрыва — обновляются 1 раз за кадр
       explosionParticles = explosionParticles.filter(p => p.life > 0);
       for (let p of explosionParticles) {
         p.update();
@@ -867,14 +844,8 @@ function animate() {
     s.update();
     s.draw();
   }
-function updateSpeechPosition() {
-  if (!speech.classList.contains("visible")) return;
-  const clampedX = Math.max(130, Math.min(canvas.width - 130, x));
-  const clampedY = Math.max(90, Math.min(canvas.height - 80, y - 48));
-  speech.style.left = clampedX + "px";
-  speech.style.top = clampedY + "px";
-}
 
+  updateSpeechPosition();
   requestAnimationFrame(animate);
 }
 
@@ -921,6 +892,20 @@ window.addEventListener("mouseenter", () => {
   moodHue = 50;
   moodTimer = MOOD_DURATION;
 });
+
+// ============================================================
+// СЛУЧАЙНЫЕ МЫСЛИ В ТИШИНЕ
+// ============================================================
+
+setInterval(() => {
+  const idleLong = Date.now() - lastMouseMove > 25000;
+  if (idleLong && Math.random() < 0.35) {
+    const pool = customMemory.length > 0 && Math.random() < 0.5
+      ? customMemory.map(m => m.reply)
+      : idleThoughts;
+    showSpeech(pickRandom(pool));
+  }
+}, 20000);
 
 // ============================================================
 // СТАРТ
