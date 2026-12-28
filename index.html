@@ -97,8 +97,6 @@ const MOOD_DURATION = 300;
 // Ввод
 let mouseSpeed = 0;
 let isMobile = false;
-let oldMouseX = null;
-let oldMouseY = null;
 
 // Память и "тепло"
 let confidence = parseFloat(localStorage.getItem("lumConfidence")) || 0.5;
@@ -255,14 +253,6 @@ let sparks = [];
 // ============================================================
 
 function interact(px, py) {
-  if (oldMouseX !== null) {
-    let dx = px - oldMouseX;
-    let dy = py - oldMouseY;
-    mouseSpeed = Math.sqrt(dx * dx + dy * dy);
-  }
-  oldMouseX = px;
-  oldMouseY = py;
-
   targetX = px;
   targetY = py;
   lastMouseMove = Date.now();
@@ -322,11 +312,7 @@ function pickNewBehavior() {
 }
 
 // ============================================================
-// ЗАПРОС К CLOUDFLARE WORKER (ТОЛЬКО ИИ)
-// ============================================================
-
-// ============================================================
-// ПАМЯТЬ (20 последних сообщений) И ЗАПРОС К CLOUDFLARE WORKER
+// ПАМЯТЬ (40 последних сообщений) И ЗАПРОС К CLOUDFLARE WORKER
 // ============================================================
 
 let chatHistory = [];
@@ -347,17 +333,14 @@ function saveChatHistory() {
 async function askLumAI(userText) {
   showSpeech("*Думаю...*");
 
-  // Команда для сброса памяти, если Люм начнёт тупить или надоест старый контекст
   if (userText.toLowerCase() === "забудь всё" || userText.toLowerCase() === "сброс памяти") {
     chatHistory = [];
     localStorage.removeItem("lumChatHistory");
     return { hue: 200, timer: MOOD_DURATION, text: "Окей, память стёр. Начинаем с чистого листа." };
   }
 
-  // Добавляем твоё новое сообщение в память
   chatHistory.push({ role: "user", content: userText });
 
-  // Оставляем только последние 40 сообщений
   if (chatHistory.length > 40) {
     chatHistory = chatHistory.slice(-40);
   }
@@ -385,7 +368,6 @@ async function askLumAI(userText) {
     if (reply) {
       const cleanReply = reply.trim();
 
-      // Сохраняем ответ Люма в память
       chatHistory.push({ role: "assistant", content: cleanReply });
       if (chatHistory.length > 40) {
         chatHistory = chatHistory.slice(-40);
@@ -397,12 +379,16 @@ async function askLumAI(userText) {
         timer: MOOD_DURATION,
         text: cleanReply
       };
-    } } catch (err) {
+    } else {
+      console.warn("Пустой ответ от ИИ:", ai);
+      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
+    }
+  } catch (err) {
     console.warn("Не удалось достучаться до ИИ:", err);
     return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
 }
- 
+
 // ============================================================
 // РЕЧЬ (UI для текста ответа)
 // ============================================================
@@ -690,7 +676,6 @@ input.addEventListener("keydown", async (e) => {
     console.log("Ты говоришь Люму:", text);
     input.value = "";
 
-    // Если в тексте есть глубокие понятия — запускаем красивый взрыв
     const lowerText = text.toLowerCase();
     if (deepConcepts.some(word => lowerText.includes(word))) {
       triggerSemanticExplosion();
