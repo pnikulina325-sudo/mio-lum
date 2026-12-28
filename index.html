@@ -548,7 +548,49 @@ async function askOpenRouter(userText) {
 
   return null;
 }
+// ============================================================
+// ПОДКЛЮЧЕНИЕ К OPENROUTER (КЛЮЧ ХРАНИТСЯ ЛОКАЛЬНО)
+// ============================================================
 
+let openRouterKey = localStorage.getItem("lumOpenRouterKey") || "";
+const LUM_MODEL = "openrouter/free";
+
+async function askOpenRouter(userText) {
+  if (!openRouterKey) return null;
+
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${openRouterKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: LUM_MODEL,
+        max_tokens: 120,
+        messages: [
+          {
+            role: "system",
+            content: "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды."
+          },
+          { role: "user", content: userText }
+        ]
+      })
+    });
+
+    if (!res.ok) {
+      console.warn("OpenRouter вернул ошибку:", res.status);
+      return null;
+    }
+
+    const data = await res.json();
+    const reply = data?.choices?.[0]?.message?.content?.trim();
+    return reply || null;
+  } catch (err) {
+    console.warn("Не удалось достучаться до OpenRouter:", err);
+    return null;
+  }
+}
 function getSimpleResponseSync(text) {
   const lowerText = text.toLowerCase();
 
