@@ -647,7 +647,7 @@ async function getSimpleResponse(text) {
   // Если ключ есть — сначала пробуем реальный API
   if (openRouterKey) {
     showSpeech("*Думаю...*");
-    const response = await fetch("[https://sparkling-dream-c7be.pnikulina325.workers.dev](https://sparkling-dream-c7be.pnikulina325.workers.dev)", {
+    const response = await fetch("[https://sparkling-dream-c7be.pnikulina325.workers.dev](https://sparkling-dream-c7be.pnikulina325.workers.dev"), {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
