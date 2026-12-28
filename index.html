@@ -660,7 +660,7 @@ const u = ai.response;
   if (brain) {
     return { hue: brain.hue, timer: MOOD_DURATION, text: brain.text };
   }
-
+  }
   const sync = getSimpleResponseSync(text);
   if (sync) return sync;
 
