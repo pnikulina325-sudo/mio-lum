@@ -402,16 +402,7 @@ async function askLumAI(userText) {
     return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
 }
-  else {
-      console.warn("Пустой ответ от ИИ:", ai);
-      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
-    }
-  } catch (err) {
-    console.warn("Не удалось достучаться до ИИ:", err);
-    return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
-  }
-}
-
+ 
 // ============================================================
 // РЕЧЬ (UI для текста ответа)
 // ============================================================
