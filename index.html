@@ -947,7 +947,6 @@ function animate() {
 // ============================================================
 // ОБРАБОТЧИК ВВОДА
 // ============================================================
-
 const input = document.getElementById("moodInput");
 
 input.addEventListener("keydown", async (e) => {
@@ -958,7 +957,9 @@ input.addEventListener("keydown", async (e) => {
     console.log("Ты говоришь Люму:", text);
     input.value = "";
 
-    const reaction = await getSimpleResponse(text);
+    const reaction = await askOpenRouter(text); // <-- или getSimpleResponseSync(text)
+
+    if (!reaction) return; // защита, если ответ не пришёл
 
     moodHue = reaction.hue;
     moodTimer = reaction.timer;
@@ -967,12 +968,6 @@ input.addEventListener("keydown", async (e) => {
     console.log(reaction.text);
   }
 });
-
-// ============================================================
-// РЕАКЦИЯ НА УХОД / ВОЗВРАЩЕНИЕ МЫШИ
-// ============================================================
-
-window.addEventListener("mouseleave", () => {
   console.log("Пользователь ушел... Люм встревожен.");
   moodHue = 0;
   moodTimer = MOOD_DURATION * 2;
