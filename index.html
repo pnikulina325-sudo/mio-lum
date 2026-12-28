@@ -474,7 +474,7 @@ async function askOpenRouter(userText) {
   if (!openRouterKey) return null;
 
   try {
-    const res = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev/api/v1|chat|completions", {
+    const res = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev/api/v1/chat/completions", {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${openRouterKey}`,
