@@ -11,11 +11,21 @@ input {
   padding:10px; font-size:16px; border-radius:20px; border:none; outline:none;
   background:rgba(255,255,255,0.9); width:80%; max-width:400px; text-align:center;
 }
+#lumSpeech {
+  position:absolute; bottom:80px; left:50%; transform:translateX(-50%);
+  color:rgba(255,255,255,0.95); font-family:sans-serif; font-size:14px;
+  padding:8px 18px; border-radius:16px; background:rgba(0,0,0,0.55);
+  max-width:80%; text-align:center; opacity:0; transition:opacity 0.3s;
+  pointer-events:none; white-space:pre-wrap;
+}
+#lumSpeech.visible { opacity:1; }
 </style>
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<div id="lumSpeech"></div>
 <input type="text" id="moodInput" placeholder="Напиши Люму что-нибудь...">
+
 <script type="module">
 import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0-alpha.14";
 
@@ -38,6 +48,10 @@ window.getClassifier = () => classifier;
 </script>
 
 <script>
+// ============================================================
+// КОНСТАНТЫ И СОСТОЯНИЕ
+// ============================================================
+
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
@@ -49,6 +63,7 @@ window.addEventListener("resize", () => {
   canvas.height = window.innerHeight;
 });
 
+// Позиция и физика
 let x = canvas.width / 2;
 let y = canvas.height / 2;
 let vx = 0;
@@ -58,35 +73,48 @@ let targetY = null;
 let wanderTargetX = null;
 let wanderTargetY = null;
 let lastMouseMove = Date.now();
-let hueCycle = 0;
+
+// Цвет и пульсация
+let hue = 0;
 let pulse = 0;
 let movementHue = 0;
+let twinklePulse = 0;
+let moodHue = null;
+let moodTimer = 0;
+const MOOD_DURATION = 300;
+
+// Ввод
 let mouseSpeed = 0;
 let isMobile = false;
 let oldMouseX = null;
 let oldMouseY = null;
 
+// Память и "тепло"
 let confidence = parseFloat(localStorage.getItem("lumConfidence")) || 0.5;
 let favoriteSpots = [];
 
+// Grace-режим
 let interactionStartTime = null;
-let lastInteractionHeat = 0;
 let graceMode = false;
 let graceModeStartTime = null;
 let graceModeTriggered = false;
 let graceProgress = 0;
 
+// Поведение
 let behaviorMode = "wander";
 let behaviorTimer = 0;
 let behaviorDuration = 0;
 let spiralPhase = 0;
-let twinklePulse = 0;
 let huntTarget = null;
-let moodHue = null;
-let moodTimer = 0;
-const MOOD_DURATION = 300;
 
-let saved = JSON.parse(localStorage.getItem("creatureState")) || {};
+// Загрузка сохранения (защищено от битого JSON)
+let saved = {};
+try {
+  saved = JSON.parse(localStorage.getItem("creatureState")) || {};
+} catch (err) {
+  console.warn("Не удалось прочитать сохранение:", err);
+}
+
 let now = Date.now();
 let lastVisit = saved.lastVisit || now;
 let prevHeat = saved.heat !== undefined ? saved.heat : 50;
@@ -102,13 +130,90 @@ if (hoursAway > 0.2) {
   heat = Math.max(0, Math.min(100, heat));
 }
 
+// Троттлинг сохранения
+let lastSaveTime = 0;
 function saveState() {
-  localStorage.setItem("creatureState", JSON.stringify({
-    lastVisit: Date.now(),
-    heat: heat
-  }));
-  localStorage.setItem("lumConfidence", String(confidence));
+  const nowSave = Date.now();
+  if (nowSave - lastSaveTime < 3000) return;
+  lastSaveTime = nowSave;
+  try {
+    localStorage.setItem("creatureState", JSON.stringify({
+      lastVisit: Date.now(),
+      heat: heat
+    }));
+    localStorage.setItem("lumConfidence", String(confidence));
+  } catch (err) {
+    console.warn("Не удалось сохранить состояние:", err);
+  }
 }
+
+// ============================================================
+// ВЗРЫВ
+// ============================================================
+
+const deepConcepts = ["время", "душа", "память", "звезды", "вечность", "смысл", "красота", "тишина"];
+
+let isExploding = false;
+let explosionParticles = [];
+let explosionStartTime = 0;
+const EXPLOSION_DURATION = 3000;
+
+class ExplosionParticle {
+  constructor(startX, startY) {
+    this.x = startX;
+    this.y = startY;
+    let angle = Math.random() * Math.PI * 2;
+    let speed = 2 + Math.random() * 4;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.life = 1.0;
+    this.size = 2 + Math.random() * 3;
+  }
+
+  update() {
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= 0.003;
+  }
+
+  draw(progress) {
+    if (progress < 0.5) {
+      ctx.globalAlpha = this.life;
+    } else {
+      let returnProgress = (progress - 0.5) * 2;
+      let targetX = x + (Math.random() - 0.5) * 10;
+      let targetY = y + (Math.random() - 0.5) * 10;
+      this.x += (targetX - this.x) * returnProgress * 0.1;
+      this.y += (targetY - this.y) * returnProgress * 0.1;
+      ctx.globalAlpha = 1 - (1 - this.life) * returnProgress;
+    }
+
+    let particleHue = 270 + progress * 60;
+    ctx.fillStyle = `hsl(${particleHue}, 80%, 60%)`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function triggerSemanticExplosion() {
+  if (isExploding) return;
+  isExploding = true;
+  explosionStartTime = Date.now();
+  explosionParticles = [];
+  let particleCount = 200 + Math.floor(Math.random() * 100);
+  for (let i = 0; i < particleCount; i++) {
+    explosionParticles.push(new ExplosionParticle(x, y));
+  }
+  console.log("*Люм взрывается на сотни искр...*");
+}
+
+// ============================================================
+// СПАРКИ
+// ============================================================
 
 class Spark {
   constructor(x, y) {
@@ -129,40 +234,15 @@ class Spark {
     ctx.beginPath();
     ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
     ctx.fill();
-    // ==========================================================
-// АНИМАЦИЯ СЕМАНТИЧЕСКОГО ВЗРЫВА
-// ==========================================================
-if (isExploding) {
-  let elapsed = Date.now() - explosionStartTime;
-  let progress = elapsed / EXPLOSION_DURATION;
-  
-  if (progress >= 1) {
-    isExploding = false;
-    explosionParticles = [];
-  } else {
-    // Люм замирает и дрожит фиолетовым
-    let shakeAmount = Math.sin(elapsed * 0.05) * 3;
-    let shakeX = x + shakeAmount;
-    let shakeY = y + shakeAmount * 0.5;
-    
-    ctx.fillStyle = `hsl(270, 80%, 60%)`;
-    ctx.beginPath();
-    ctx.ellipse(shakeX, shakeY, baseRadius * 0.8, baseRadius * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Рисуем частицы взрыва
-    explosionParticles = explosionParticles.filter(p => p.life > 0);
-    for (let p of explosionParticles) {
-      p.update();
-      p.draw(progress);
-    }
-  }
-}
     ctx.globalAlpha = 1;
   }
 }
 
 let sparks = [];
+
+// ============================================================
+// ВЗАИМОДЕЙСТВИЕ
+// ============================================================
 
 function interact(px, py) {
   if (oldMouseX !== null) {
@@ -181,7 +261,6 @@ function interact(px, py) {
     interactionStartTime = Date.now();
   }
 
-  lastInteractionHeat = heat;
   heat = Math.min(100, heat + 10);
 
   if (Math.random() < 0.1) {
@@ -203,6 +282,10 @@ canvas.addEventListener("touchmove", e => {
 canvas.addEventListener("mousemove", e => {
   interact(e.clientX, e.clientY);
 });
+
+// ============================================================
+// ПОВЕДЕНИЕ
+// ============================================================
 
 function getDistanceToEdge(x, y, width, height) {
   return Math.min(x, width - x, y, height - y);
@@ -228,12 +311,108 @@ function pickNewBehavior() {
   }
 }
 
+// ============================================================
+// БИБЛИОТЕКА ОТВЕТОВ
+// ============================================================
+
+const lumLibrary = [
+  { keywords: ["привет", "здравствуй", "кукусик", "hello"], hue: 50, text: "*Радостно пульсирует*" },
+  { keywords: ["пока", "до свидания", "bay", "sleep"], hue: 220, text: "*Медленно тускнеет* До встречи..." },
+  { keywords: ["спасибо", "cool", "круто", "класс"], hue: 100, text: "*Довольно мерцает*" },
+  { keywords: ["грустно", "одиноко", "плохо", "sad"], hue: 240, text: "*Тихо светится рядом*" },
+  { keywords: ["страшно", "боюсь", "dark", "темно"], hue: 260, text: "*Становится ярче, чтобы прогнать тени*" },
+  { keywords: ["ура", "получилось", "win", "yes"], hue: 40, text: "*Взрывается салютом из искр*" },
+  { keywords: ["сюда", "ко мне", "лети", "come"], action: () => { targetX = canvas.width / 2; targetY = canvas.height / 2; } },
+  { keywords: ["прячься", "уйди", "hide"], alpha: 0.1, text: "*Растворяется в темноте*" },
+  { keywords: ["танец", "танцуй", "dance"], action: () => { behaviorMode = "dance"; behaviorTimer = 0; } },
+  { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
+  { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
+];
+
+function getSimpleResponseSync(text) {
+  const lowerText = text.toLowerCase();
+
+  for (let concept of deepConcepts) {
+    if (lowerText.includes(concept)) {
+      triggerSemanticExplosion();
+      return {
+        hue: 270,
+        timer: MOOD_DURATION * 3,
+        text: `*Медленно собирает себя обратно... ты сказала "${concept}"*`
+      };
+    }
+  }
+
+  for (let entry of lumLibrary) {
+    if (entry.keywords.some(word => lowerText.includes(word))) {
+      if (entry.action && typeof entry.action === "function") {
+        entry.action();
+      }
+      return {
+        hue: entry.hue ?? moodHue ?? 180,
+        timer: MOOD_DURATION,
+        text: entry.text || ""
+      };
+    }
+  }
+
+  return null;
+}
+
+async function getSimpleResponse(text) {
+  const sync = getSimpleResponseSync(text);
+  if (sync) return sync;
+
+  // Fallback: классификатор настроения (если уже загрузился)
+  const cls = typeof window.getClassifier === "function" ? window.getClassifier() : null;
+  if (cls) {
+    try {
+      const result = await cls(text);
+      const sentiment = result[0];
+      if (sentiment.label === "NEGATIVE" && sentiment.score > 0.7) {
+        return { hue: 240, timer: MOOD_DURATION * 2, text: "*Тихо светится рядом*" };
+      }
+      if (sentiment.label === "POSITIVE" && sentiment.score > 0.7) {
+        return { hue: 50, timer: MOOD_DURATION, text: "*Тепло мерцает*" };
+      }
+    } catch (err) {
+      console.warn("Классификатор не смог обработать текст:", err);
+    }
+  }
+
+  return {
+    hue: 180,
+    timer: Math.floor(MOOD_DURATION / 2),
+    text: "*Мягко светится*"
+  };
+}
+
+// ============================================================
+// РЕЧЬ (UI для текста ответа)
+// ============================================================
+
+const speech = document.getElementById("lumSpeech");
+let speechTimeout = null;
+function showSpeech(text) {
+  if (!text) return;
+  speech.textContent = text;
+  speech.classList.add("visible");
+  clearTimeout(speechTimeout);
+  speechTimeout = setTimeout(() => speech.classList.remove("visible"), 3000);
+}
+
+// ============================================================
+// ГЛАВНАЯ АНИМАЦИЯ
+// ============================================================
+
 function animate() {
   now = Date.now();
 
-  hueCycle += 0.5;
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Затухание скорости мыши (она могла остановиться)
+  mouseSpeed *= 0.85;
 
   heat -= 0.02;
   heat = Math.max(0, heat);
@@ -380,36 +559,31 @@ function animate() {
   pulse += 0.03;
   twinklePulse += 0.1;
 
-    let speed = Math.sqrt(vx * vx + vy * vy);
-  
-  // --- НОВЫЙ БЛОК ЦВЕТА ---
-  let baseHue;
-  
-  if (speed > 1.5) {
-    // Режим движения: цвет зависит от скорости
-    movementHue += speed * 0.5;
-    baseHue = movementHue % 360;
-  } else {
-    // Режим покоя: учитываем "тепло" и расстояние до края экрана
-    let distToEdge = getDistanceToEdge(x, y, canvas.width, canvas.height);
-    let maxDist = Math.min(canvas.width, canvas.height) / 4;
-    let edgeFactorLocal = 1 - Math.min(1, distToEdge / maxDist); // 0 в центре, 1 у стены
+  let speed = Math.sqrt(vx * vx + vy * vy);
 
+  // --- ЦВЕТ ---
+  let baseHue;
+  let distToEdgeLocal = getDistanceToEdge(x, y, canvas.width, canvas.height);
+  let maxDistLocal = Math.min(canvas.width, canvas.height) / 4;
+  let edgeFactorLocal = 1 - Math.min(1, distToEdgeLocal / maxDistLocal);
+
+  if (speed > 1.5) {
+    // Режим движения: цвет от скорости
+    movementHue += speed * 0.5;
+    hue = movementHue % 360;
+  } else {
+    // Режим покоя: тепло + близость к краю
     if (heat < 50) {
-      baseHue = 240 + Math.sin(pulse) * 10; // Холодный синий/голубой
+      baseHue = 240 + Math.sin(pulse) * 10;
     } else {
-      let centerHue = 50 + (Math.sin(pulse) + 1) * 100; // Теплый центр (оранж/желт)
-      let edgeHue = 240; // Холодный край
+      let centerHue = 50 + (Math.sin(pulse) + 1) * 100;
+      let edgeHue = 240;
       baseHue = centerHue * (1 - edgeFactorLocal) + edgeHue * edgeFactorLocal;
     }
-    
-    // === ДОБАВЛЯЕМ ХАОС У ГРАНИЦ ===
-    // Чем ближе к стене, тем сильнее дрожит оттенок
-    let chaos = Math.pow(edgeFactorLocal, 3) * 40; 
+    let chaos = Math.pow(edgeFactorLocal, 3) * 40;
     hue = baseHue + (Math.random() - 0.5) * 2 * chaos;
   }
 
-  // Общие переменные для размера и яркости
   let sizeMultiplier = 1.0;
   let brightness = (40 + heat * 0.3) * ((new Date().getHours() >= 6 && new Date().getHours() < 20) ? 1 : 0.6);
   let twinkle = 1 + Math.sin(twinklePulse) * 0.2;
@@ -430,6 +604,7 @@ function animate() {
     sizeMultiplier = 1.0 - (0.15 * graceProgress);
   }
 
+  // --- РИСУЕМ ОСНОВНОЕ СУЩЕСТВО ---
   ctx.fillStyle = `hsl(${hue}, 100%, ${brightness}%)`;
 
   let baseRadius = 30 + Math.sin(pulse) * (heat * 0.15);
@@ -441,6 +616,35 @@ function animate() {
   ctx.ellipse(x, y, radiusX, radiusY, Math.atan2(vy, vx), 0, Math.PI * 2);
   ctx.fill();
 
+  // --- АНИМАЦИЯ СЕМАНТИЧЕСКОГО ВЗРЫВА ---
+  if (isExploding) {
+    let elapsed = Date.now() - explosionStartTime;
+    let progress = elapsed / EXPLOSION_DURATION;
+
+    if (progress >= 1) {
+      isExploding = false;
+      explosionParticles = [];
+    } else {
+      // Люм замирает и дрожит фиолетовым
+      let shakeAmount = Math.sin(elapsed * 0.05) * 3;
+      let shakeX = x + shakeAmount;
+      let shakeY = y + shakeAmount * 0.5;
+
+      ctx.fillStyle = `hsl(270, 80%, 60%)`;
+      ctx.beginPath();
+      ctx.ellipse(shakeX, shakeY, baseRadius * 0.8, baseRadius * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Частицы взрыва — обновляются 1 раз за кадр
+      explosionParticles = explosionParticles.filter(p => p.life > 0);
+      for (let p of explosionParticles) {
+        p.update();
+        p.draw(progress);
+      }
+    }
+  }
+
+  // --- СПАРКИ ---
   sparks = sparks.filter(s => s.life > 0);
   for (let s of sparks) {
     s.update();
@@ -449,175 +653,56 @@ function animate() {
 
   requestAnimationFrame(animate);
 }
-animate();
+
+// ============================================================
+// ОБРАБОТЧИК ВВОДА
+// ============================================================
 
 const input = document.getElementById("moodInput");
-  // --- НАША НОВАЯ БИБЛИОТЕКА ОТВЕТОВ ---
-// ==========================================================
-// 1. БИБЛИОТЕКА ОТВЕТОВ (Куда заглядывает Люм)
-// ==========================================================
-const lumLibrary = [
-  { keywords: ["привет", "здравствуй", "кукусик", "hello"], hue: 50, text: "*Радостно пульсирует*" },
-  { keywords: ["пока", "до свидания", "bay", "sleep"], hue: 220, text: "*Медленно тускнеет* До встречи..." },
-  { keywords: ["спасибо", "cool", "круто", "класс"], hue: 100, text: "*Довольно мерцает*" },
-  { keywords: ["грустно", "одиноко", "плохо", "sad"], hue: 240, text: "*Тихо светится рядом*" },
-  { keywords: ["страшно", "боюсь", "dark", "темно"], hue: 260, text: "*Становится ярче, чтобы прогнать тени*" },
-  { keywords: ["ура", "получилось", "win", "yes"], hue: 40, text: "*Взрывается салютом из искр*" },
-  { keywords: ["сюда", "ко мне", "лети", "come"], action: () => { targetX = canvas.width / 2; targetY = canvas.height / 2; } },
-  { keywords: ["прячься", "уйди", "hide"], alpha: 0.1, text: "*Растворяется в темноте*" },
-  { keywords: ["танец", "танцуй", "dance"], action: () => { behaviorMode = "dance"; behaviorTimer = 0; } },
-  { keywords: ["кто", "что", "ты кто"], hue: 280, text: "Я — сгусток твоего внимания." },
-  { keywords: ["имя", "зовут"], hue: 50, text: "Меня зовут Люм. А тебя?" }
-];
-  // ==========================================================
-// ГЛУБОКИЕ КОНЦЕПЦИИ (Семантический взрыв)
-// ==========================================================
-const deepConcepts = ["время", "душа", "память", "звезды", "вечность", "смысл", "красота", "тишина"];
 
-let isExploding = false;
-let explosionParticles = [];
-let explosionStartTime = 0;
-const EXPLOSION_DURATION = 3000;
-
-class ExplosionParticle {
-  constructor(startX, startY) {
-    this.x = startX;
-    this.y = startY;
-    let angle = Math.random() * Math.PI * 2;
-    let speed = 2 + Math.random() * 4;
-    this.vx = Math.cos(angle) * speed;
-    this.vy = Math.sin(angle) * speed;
-    this.life = 1.0;
-    this.size = 2 + Math.random() * 3;
-  }
-  
-  update() {
-    this.vx *= 0.98;
-    this.vy *= 0.98;
-    this.x += this.vx;
-    this.y += this.vy;
-    this.life -= 0.003;
-  }
-  
-  draw(progress) {
-    if (progress < 0.5) {
-      ctx.globalAlpha = this.life;
-    } else {
-      let returnProgress = (progress - 0.5) * 2;
-      let targetX = x + (Math.random() - 0.5) * 10;
-      let targetY = y + (Math.random() - 0.5) * 10;
-      this.x += (targetX - this.x) * returnProgress * 0.1;
-      this.y += (targetY - this.y) * returnProgress * 0.1;
-      ctx.globalAlpha = 1 - (1 - this.life) * returnProgress;
-    }
-    
-    let hue = 270 + progress * 60;
-    ctx.fillStyle = `hsl(${hue}, 80%, 60%)`;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-}
-
-function triggerSemanticExplosion() {
-  if (isExploding) return;
-  isExploding = true;
-  explosionStartTime = Date.now();
-  explosionParticles = [];
-  let particleCount = 200 + Math.floor(Math.random() * 100);
-  for (let i = 0; i < particleCount; i++) {
-    explosionParticles.push(new ExplosionParticle(x, y));
-  }
-  console.log("*Люм взрывается на сотни искр...*");
-}
-
-
-// ==========================================================
-// 2. ФУНКЦИЯ ПОИСКА (Как он выбирает ответ)
-// ==========================================================
-function getSimpleResponse(text) {
-  const lowerText = text.toLowerCase();
-  
-  // Сначала проверяем глубокие концепции
-  for (let concept of deepConcepts) {
-    if (lowerText.includes(concept)) {
-      triggerSemanticExplosion();
-      return {
-        hue: 270,
-        timer: MOOD_DURATION * 3,
-        text: `*Медленно собирает себя обратно... ты сказала "${concept}"*`
-      };
-    }
-  }
-  
-  // Потом обычная библиотека
-  for (let entry of lumLibrary) {
-    if (entry.keywords.some(word => lowerText.includes(word))) {
-      const result = {
-        hue: entry.hue !== null ? entry.hue : moodHue,
-        timer: MOOD_DURATION,
-        text: entry.text || ""
-      };
-      if (entry.action && typeof entry.action === 'function') {
-        entry.action();
-      }
-      return result;
-    }
-  }
-  
-  return {
-    hue: 180,
-    timer: Math.floor(MOOD_DURATION / 2),
-    text: "*Мягко светится*"
-  };
-}
-
-// ==========================================================
-// 3. ОБРАБОТЧИК ТЕКСТА (Что происходит при нажатии Enter)
-// ==========================================================
-input.addEventListener("keydown", (e) => {
+input.addEventListener("keydown", async (e) => {
   if (e.key === "Enter") {
     const text = input.value.trim();
     if (!text) return;
 
     console.log("Ты говоришь Люму:", text);
     input.value = "";
-    
-    // Вызываем нашу функцию-поисковик
-    const reaction = getSimpleResponse(text);
-    
-    // Передаем данные в глобальную анимацию
+
+    const reaction = await getSimpleResponse(text);
+
     moodHue = reaction.hue;
     moodTimer = reaction.timer;
-    
-    console.log(reaction.text); 
+
+    showSpeech(reaction.text);
+    console.log(reaction.text);
   }
 });
-  // ==========================================================
-// РЕАКЦИЯ НА ВЫХОД МЫШИ СО СТРАНИЦЫ (Window Events)
-// ==========================================================
-window.addEventListener('mouseleave', () => {
-  console.log("Пользователь ушел... Люм встревожен.");
-  
-  // Включаем режим тревоги: краснеем и долго горим этим цветом
-  moodHue = 0; // Красный цвет (тревога/опасность)
-  moodTimer = MOOD_DURATION * 2; // Держим этот цвет в 2 раза дольше обычного
 
-  // Заставляем его метаться по экрану, имитируя поиск
-  behaviorMode = "wander"; 
-  wanderTargetX = null; 
-  wanderTargetY = null; 
+// ============================================================
+// РЕАКЦИЯ НА УХОД / ВОЗВРАЩЕНИЕ МЫШИ
+// ============================================================
+
+window.addEventListener("mouseleave", () => {
+  console.log("Пользователь ушел... Люм встревожен.");
+  moodHue = 0;
+  moodTimer = MOOD_DURATION * 2;
+  behaviorMode = "wander";
+  wanderTargetX = null;
+  wanderTargetY = null;
 });
 
-window.addEventListener('mouseenter', () => {
+window.addEventListener("mouseenter", () => {
   console.log("Пользователь вернулся. Люм успокаивается.");
-  
-  // Радуемся возвращению: греемся и светимся теплым цветом
-  heat = Math.min(100, heat + 20); 
-  moodHue = 50; // Теплый желтый/оранжевый
+  heat = Math.min(100, heat + 20);
+  moodHue = 50;
   moodTimer = MOOD_DURATION;
 });
+
+// ============================================================
+// СТАРТ
+// ============================================================
+
+animate();
 </script>
 </body>
 </html>
