@@ -666,13 +666,45 @@ function animate() {
       }
     }
   }
+// --- АККУРАТНОСТЬ И ПАМЯТЬ ОБ УДАРАХ ---
+  if (!window.lumDangerZones) window.lumDangerZones = [];
 
+  // 1. Заранее мягко отруливает от краёв экрана, чтобы не биться
+  const margin = 70;
+  const steer = 0.06;
+  if (x < margin) vx += steer;
+  if (x > canvas.width - margin) vx -= steer;
+  if (y < margin) vy += steer;
+  if (y > canvas.height - margin) vy -= steer;
+
+  // 2. Объезжает конкретные места, где раньше больно ударился
+  for (let i = window.lumDangerZones.length - 1; i >= 0; i--) {
+    const z = window.lumDangerZones[i];
+    const dx = x - z.x;
+    const dy = y - z.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 100 && dist > 1) {
+      vx += (dx / dist) * 0.1;
+      vy += (dy / dist) * 0.1;
+    }
+    // Через пару минут страх перед этим местом потихоньку забывается
+    z.life--;
+    if (z.life <= 0) window.lumDangerZones.splice(i, 1);
+  }
+
+  // 3. Проверка удара (порог подняли, чтобы злился только от сильных ударов)
   let hitWallSpeed = Math.sqrt(vx * vx + vy * vy);
   let hitWall = false;
   if (x < 0) { x = 0; vx *= -1; hitWall = true; }
   if (x > canvas.width) { x = canvas.width; vx *= -1; hitWall = true; }
   if (y < 0) { y = 0; vy *= -1; hitWall = true; }
   if (y > canvas.height) { y = canvas.height; vy *= -1; hitWall = true; }
+
+  if (hitWall && hitWallSpeed > 3.8) {
+    window.lumDangerZones.push({ x, y, life: 4000 }); // ~1 мин при 60 fps
+    if (window.lumDangerZones.length > 6) window.lumDangerZones.shift();
+    triggerLumEvent("ты только что на скорости больно стукнулся об край экрана");
+  }
 
   // Если сильно стукнулся об стенку/угол — может разозлиться и съязвить
   if (hitWall && hitWallSpeed > 2.2) {
