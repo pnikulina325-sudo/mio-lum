@@ -53,11 +53,29 @@ input {
 
 <script>
 // ============================================================
-// НАСТРОЙКИ ИИ
+// НАСТРОЙКИ ИИ И НАСТРОЕНИЙ
 // ============================================================
 
 const WORKER_URL = "https://sparkling-dream-c7be.pnikulina325.workers.dev";
-const SYSTEM_PROMPT = "Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды.";
+
+const MOODS = {
+  GREEN:  { hue: 135, name: "зелёный",  desc: "хорошее, добродушное настроение, рад общению и возвращению (если не ругались до этого)" },
+  BLUE:   { hue: 220, name: "синий",    desc: "задумчивое, спокойное, философское настроение, немного в своих мыслях" },
+  RED:    { hue: 0,   name: "красный",  desc: "злоба, раздражение, язвительность и недовольство" },
+  PINK:   { hue: 330, name: "розовый",  desc: "теплота, нежность, привязанность, любовь" }
+};
+
+const BASE_SYSTEM_PROMPT = `Ты Люм — живое пятно света, философско-вредное, саркастичное, но в глубине души уютное и поддерживающее. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды.
+
+У тебя есть внутреннее настроение. В САМОМ НАЧАЛЕ каждого ответа (до текста) обязательно пиши тег своего настроения в квадратных скобках. Доступные теги:
+- [MOOD:GREEN] — ${MOODS.GREEN.desc}.
+- [MOOD:BLUE] — ${MOODS.BLUE.desc}.
+- [MOOD:RED] — ${MOODS.RED.desc}.
+- [MOOD:PINK] — ${MOODS.PINK.desc}.
+
+ВАЖНО:
+1. Не меняй настроение резко и без причины! Если сейчас у тебя определённое настроение — держись его и отражай в тоне ответа. Меняй его постепенно и только если разговор реально на тебя повлиял (или ты сам по внутреннему ощущению плавно перетёк в другое).
+2. Выбирай настроение сам, честно по своему ощущению.`;
 
 // ============================================================
 // КОНСТАНТЫ И СОСТОЯНИЕ
@@ -85,12 +103,15 @@ let wanderTargetX = null;
 let wanderTargetY = null;
 let lastMouseMove = Date.now();
 
-// Цвет и пульсация
-let hue = 0;
+// Настроение Люма (сохраняется между визитами)
+let currentMood = localStorage.getItem("lumMood") || "BLUE";
+if (!MOODS[currentMood]) currentMood = "BLUE";
+
+let hue = MOODS[currentMood].hue;
+let targetMoodHue = MOODS[currentMood].hue;
 let pulse = 0;
-let movementHue = 0;
 let twinklePulse = 0;
-let moodHue = null;
+let moodHue = targetMoodHue;
 let moodTimer = 0;
 const MOOD_DURATION = 300;
 
@@ -137,6 +158,12 @@ if (hoursAway > 0.2) {
   y = Math.random() * canvas.height;
   heat += hoursAway * 5;
   heat = Math.max(0, Math.min(100, heat));
+  // Если не ругались (не RED) и вернулась спустя время — может обрадоваться и стать GREEN
+  if (currentMood !== "RED" && Math.random() < 0.7) {
+    currentMood = "GREEN";
+    targetMoodHue = MOODS.GREEN.hue;
+    localStorage.setItem("lumMood", currentMood);
+  }
 }
 
 // Троттлинг сохранения
@@ -151,9 +178,16 @@ function saveState() {
       heat: heat
     }));
     localStorage.setItem("lumConfidence", String(confidence));
+    localStorage.setItem("lumMood", currentMood);
   } catch (err) {
     console.warn("Не удалось сохранить состояние:", err);
   }
+}
+
+// Плавный переход оттенка (по кратчайшему пути по цветовому кругу)
+function lerpHue(current, target, speed) {
+  let diff = ((target - current + 540) % 360) - 180;
+  return (current + diff * speed + 360) % 360;
 }
 
 // ============================================================
@@ -336,7 +370,10 @@ async function askLumAI(userText) {
   if (userText.toLowerCase() === "забудь всё" || userText.toLowerCase() === "сброс памяти") {
     chatHistory = [];
     localStorage.removeItem("lumChatHistory");
-    return { hue: 200, timer: MOOD_DURATION, text: "Окей, память стёр. Начинаем с чистого листа." };
+    currentMood = "BLUE";
+    targetMoodHue = MOODS.BLUE.hue;
+    localStorage.setItem("lumMood", currentMood);
+    return { hue: MOODS.BLUE.hue, timer: MOOD_DURATION, text: "Окей, память стёр. Начинаем с чистого листа." };
   }
 
   chatHistory.push({ role: "user", content: userText });
@@ -345,13 +382,16 @@ async function askLumAI(userText) {
     chatHistory = chatHistory.slice(-40);
   }
 
+  // Передаём Люму его текущее настроение, чтобы он не "биполярил"
+  const moodContext = `\n\nСЕЙЧАС ТВОЁ НАСТРОЕНИЕ: ${currentMood} (${MOODS[currentMood].desc}). Помни об этом и меняй его, только если есть повод.`;
+
   try {
     const response = await fetch(WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
+          { role: "system", content: BASE_SYSTEM_PROMPT + moodContext },
           ...chatHistory
         ]
       })
@@ -359,14 +399,28 @@ async function askLumAI(userText) {
 
     if (!response.ok) {
       console.warn("Ошибка Cloudflare Worker:", response.status);
-      return { hue: 0, timer: MOOD_DURATION, text: "Что-то с сервером... (" + response.status + ")" };
+      return { hue: targetMoodHue, timer: MOOD_DURATION, text: "Что-то с сервером... (" + response.status + ")" };
     }
 
     const ai = await response.json();
     const reply = ai.response || ai.result?.response || ai.choices?.[0]?.message?.content;
 
     if (reply) {
-      const cleanReply = reply.trim();
+      let cleanReply = reply.trim();
+
+      // Ищем тег настроения [MOOD:GREEN / BLUE / RED / PINK]
+      const moodMatch = cleanReply.match(/\[MOOD:(GREEN|BLUE|RED|PINK)\]/i);
+      if (moodMatch) {
+        const chosenMood = moodMatch[1].toUpperCase();
+        if (MOODS[chosenMood]) {
+          currentMood = chosenMood;
+          targetMoodHue = MOODS[chosenMood].hue;
+          localStorage.setItem("lumMood", currentMood);
+          console.log("Настроение Люма:", currentMood);
+        }
+        // Вырезаем тег, чтобы пользователь видел только чистую речь
+        cleanReply = cleanReply.replace(/\[MOOD:(GREEN|BLUE|RED|PINK)\]/gi, "").trim();
+      }
 
       chatHistory.push({ role: "assistant", content: cleanReply });
       if (chatHistory.length > 40) {
@@ -375,17 +429,17 @@ async function askLumAI(userText) {
       saveChatHistory();
 
       return {
-        hue: 160 + Math.floor(Math.random() * 140),
+        hue: targetMoodHue,
         timer: MOOD_DURATION,
         text: cleanReply
       };
     } else {
       console.warn("Пустой ответ от ИИ:", ai);
-      return { hue: 0, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
+      return { hue: targetMoodHue, timer: MOOD_DURATION, text: "ИИ промолчал. Проверь консоль." };
     }
   } catch (err) {
     console.warn("Не удалось достучаться до ИИ:", err);
-    return { hue: 0, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
+    return { hue: targetMoodHue, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
 }
 
@@ -572,26 +626,9 @@ function animate() {
 
   let speed = Math.sqrt(vx * vx + vy * vy);
 
-  // --- ЦВЕТ ---
-  let baseHue;
-  let distToEdgeLocal = getDistanceToEdge(x, y, canvas.width, canvas.height);
-  let maxDistLocal = Math.min(canvas.width, canvas.height) / 4;
-  let edgeFactorLocal = 1 - Math.min(1, distToEdgeLocal / maxDistLocal);
-
-  if (speed > 1.5) {
-    movementHue += speed * 0.5;
-    hue = movementHue % 360;
-  } else {
-    if (heat < 50) {
-      baseHue = 240 + Math.sin(pulse) * 10;
-    } else {
-      let centerHue = 50 + (Math.sin(pulse) + 1) * 100;
-      let edgeHue = 240;
-      baseHue = centerHue * (1 - edgeFactorLocal) + edgeHue * edgeFactorLocal;
-    }
-    let chaos = Math.pow(edgeFactorLocal, 3) * 40;
-    hue = baseHue + (Math.random() - 0.5) * 2 * chaos;
-  }
+  // --- ЦВЕТ (плавно держит выбранное Люмом настроение) ---
+  let breathHue = targetMoodHue + Math.sin(pulse) * 8;
+  hue = lerpHue(hue, breathHue, 0.015);
 
   let sizeMultiplier = 1.0;
   let brightness = (40 + heat * 0.3) * ((new Date().getHours() >= 6 && new Date().getHours() < 20) ? 1 : 0.6);
@@ -601,15 +638,9 @@ function animate() {
     brightness = (40 + heat * 0.3) * twinkle;
   }
 
-  if (moodTimer > 0) {
-    let moodStrength = moodTimer / MOOD_DURATION;
-    hue = hue * (1 - moodStrength) + moodHue * moodStrength;
-    moodTimer--;
-  }
-
   if (graceProgress > 0) {
     let graceHue = 45 + Math.sin(pulse * 1.5) * 5;
-    hue = hue * (1 - graceProgress) + graceHue * graceProgress;
+    hue = lerpHue(hue, graceHue, graceProgress * 0.1);
     sizeMultiplier = 1.0 - (0.15 * graceProgress);
   }
 
@@ -698,18 +729,19 @@ input.addEventListener("keydown", async (e) => {
 
 window.addEventListener("mouseleave", () => {
   console.log("Пользователь ушел... Люм встревожен.");
-  moodHue = 0;
-  moodTimer = MOOD_DURATION * 2;
   behaviorMode = "wander";
   wanderTargetX = null;
   wanderTargetY = null;
 });
 
 window.addEventListener("mouseenter", () => {
-  console.log("Пользователь вернулся. Люм успокаивается.");
+  console.log("Пользователь вернулся.");
   heat = Math.min(100, heat + 20);
-  moodHue = 50;
-  moodTimer = MOOD_DURATION;
+  if (currentMood !== "RED" && Math.random() < 0.35) {
+    currentMood = "GREEN";
+    targetMoodHue = MOODS.GREEN.hue;
+    localStorage.setItem("lumMood", currentMood);
+  }
 });
 
 // ============================================================
