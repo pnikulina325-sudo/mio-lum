@@ -100,7 +100,8 @@ const BASE_SYSTEM_PROMPT = `Ты Люм — живое светящееся су
 
 ВАЖНО:
 1. Не меняй настроение резко и без причины! Если сейчас у тебя определённое настроение — держись его и отражай в тоне ответа. Меняй его только если разговор или физическое событие (удар об стенку, долгое одиночество, ласка) реально на тебя повлияли.
-2. Если тебе приходит сообщение в квадратных скобках [СОБЫТИЕ: ...], отреагируй на него коротко от первого лица (ворчи, язви, удивляйся или философствуй), как будто это только что случилось с твоим телом.`;
+2. Если тебе приходит сообщение в квадратных скобках [СОБЫТИЕ: ...], отреагируй на него коротко от первого лица (ворчи, язви, удивляйся или философствуй), как будто это только что случилось с твоим телом.
+3. Если во время [СОБЫТИЕ: ...] тебе пришла в голову особенно интересная, смешная, обидная или глубокая мысль, которую стоит запомнить, добавь в самый конец ответа тег [SAVE]. Не пиши его просто так — только для действительно стоящих мыслей.`;
 // ============================================================
 // КОНСТАНТЫ И СОСТОЯНИЕ
 // ============================================================
@@ -408,14 +409,18 @@ async function askLumAI(userText) {
 
   // Передаём Люму его текущее настроение, чтобы он не "биполярил"
   const moodContext = `\n\nСЕЙЧАС ТВОЁ НАСТРОЕНИЕ: ${currentMood} (${MOODS[currentMood].desc}). Помни об этом и меняй его, только если есть повод.`;
-
+const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "[]");
+  const thoughtsContext = savedThoughts.length
+    ? `\n\nТвои недавние личные мысли, которые крутились у тебя в голове (можешь упомянуть их, если спросят, о чём ты думаешь):\n` +
+      savedThoughts.map(t => `- (${t.time}) ${t.text}`).join("\n")
+    : "";
   try {
     const response = await fetch(WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [
-          { role: "system", content: BASE_SYSTEM_PROMPT + moodContext },
+          {  role: "system", content: BASE_SYSTEM_PROMPT + moodContext + thoughtsContext },
           ...chatHistory
         ]
       })
@@ -824,12 +829,46 @@ window.addEventListener("mouseenter", () => {
     localStorage.setItem("lumMood", currentMood);
   }
 });
+  async function triggerLumEvent(eventDescription) {
+  const nowEvent = Date.now();
+  if (nowEvent - lastAutoEventTime < AUTO_EVENT_COOLDOWN) return;
+  lastAutoEventTime = nowEvent;
+
+  const reaction = await askLumAI(`[СОБЫТИЕ: ${eventDescription}]`);
+  if (!reaction) return;
+
+  let cleanText = reaction.text;
+  // Если Люм сам решил, что мысль интересная — сохраняем в его личную память
+  if (cleanText.includes("[SAVE]")) {
+    cleanText = cleanText.replace(/\[SAVE\]/g, "").trim();
+    const thoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "[]");
+    thoughts.push({ text: cleanText, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+    if (thoughts.length > 6) thoughts.shift(); // храним только 6 последних самых интересных
+    localStorage.setItem("lumPrivateThoughts", JSON.stringify(thoughts));
+  }
+
+  moodHue = reaction.hue;
+  moodTimer = reaction.timer;
+  showSpeech(cleanText);
+}
 
 // ============================================================
 // СТАРТ
 // ============================================================
 
 animate();
+  const lastActive = Number(localStorage.getItem("lumLastActive") || Date.now());
+const hoursAway = (Date.now() - lastActive) / (1000 * 60 * 60);
+
+// Если тебя не было больше 30 минут — он "проживает" это время при возвращении
+if (hoursAway >= 0.5) {
+  triggerLumEvent(`пользователь отсутствовал ${hoursAway.toFixed(1)} ч. Что интересного крутилось у тебя в голове, пока ты был один в темноте экрана?`);
+}
+
+// Обновляем время последней активности раз в 10 секунд
+setInterval(() => {
+  localStorage.setItem("lumLastActive", Date.now());
+}, 10000);
 </script>
 </body>
 </html>
