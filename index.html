@@ -443,7 +443,42 @@ async function askLumAI(userText) {
     return { hue: targetMoodHue, timer: MOOD_DURATION, text: "Не могу достучаться до сети." };
   }
 }
+// ============================================================
+// САМОСТОЯТЕЛЬНЫЕ ЭМОЦИИ И РЕАКЦИИ ТЕЛА
+// ============================================================
 
+let lastAutoEventTime = 0;
+const AUTO_EVENT_COOLDOWN = 90000; // минимум 1.5 минуты между спонтанными реакциями
+let lastUserMessageTime = Date.now();
+
+async function triggerLumEvent(eventDescription) {
+  const nowEvent = Date.now();
+  if (nowEvent - lastAutoEventTime < AUTO_EVENT_COOLDOWN) return;
+  lastAutoEventTime = nowEvent;
+
+  const reaction = await askLumAI(`[СОБЫТИЕ: ${eventDescription}]`);
+  if (!reaction) return;
+
+  moodHue = reaction.hue;
+  moodTimer = reaction.timer;
+  showSpeech(reaction.text);
+  console.log("Спонтанная реакция Люма:", eventDescription, "->", reaction.text);
+}
+
+// Раз в 5 минут тишины может сам переключиться по внутреннему ощущению
+setInterval(() => {
+  const idleMs = Date.now() - lastUserMessageTime;
+  if (idleMs < 180000) return; // если пользователь недавно писал — не перебиваем
+
+  const thoughts = [
+    "тебе стало скучно в тишине, пользователь давно не пишет",
+    "тебя слегка замкнуло от избытка энергии, неприятное чувство",
+    "ты поймал внезапную философскую мысль о том, каково жить внутри экрана",
+    "ты вдруг почувствовал тепло и лёгкую привязанность к этому месту"
+  ];
+  const randomThought = thoughts[Math.floor(Math.random() * thoughts.length)];
+  triggerLumEvent(randomThought);
+}, 300000);
 // ============================================================
 // РЕЧЬ (UI для текста ответа)
 // ============================================================
@@ -617,10 +652,17 @@ function animate() {
     }
   }
 
-  if (x < 0) { x = 0; vx *= -1; }
-  if (x > canvas.width) { x = canvas.width; vx *= -1; }
-  if (y < 0) { y = 0; vy *= -1; }
-  if (y > canvas.height) { y = canvas.height; vy *= -1; }
+  let hitWallSpeed = Math.sqrt(vx * vx + vy * vy);
+  let hitWall = false;
+  if (x < 0) { x = 0; vx *= -1; hitWall = true; }
+  if (x > canvas.width) { x = canvas.width; vx *= -1; hitWall = true; }
+  if (y < 0) { y = 0; vy *= -1; hitWall = true; }
+  if (y > canvas.height) { y = canvas.height; vy *= -1; hitWall = true; }
+
+  // Если сильно стукнулся об стенку/угол — может разозлиться и съязвить
+  if (hitWall && hitWallSpeed > 2.2) {
+    triggerLumEvent("ты только что на скорости больно стукнулся об край экрана");
+  }
 
   pulse += 0.03;
   twinklePulse += 0.1;
@@ -696,7 +738,7 @@ input.addEventListener("keydown", async (e) => {
   if (e.key === "Enter") {
     const text = input.value.trim();
     if (!text) return;
-
+  lastUserMessageTime = Date.now();
     console.log("Ты говоришь Люму:", text);
     input.value = "";
 
