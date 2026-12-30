@@ -626,21 +626,13 @@ function animate() {
 
   let speed = Math.sqrt(vx * vx + vy * vy);
 
-  // --- ЦВЕТ (плавно держит выбранное Люмом настроение) ---
-  let breathHue = targetMoodHue + Math.sin(pulse) * 8;
-  hue = lerpHue(hue, breathHue, 0.015);
+  // --- ЦВЕТ (жёстко фиксируем за текущим настроением) ---
+  hue = targetMoodHue;
 
   let sizeMultiplier = 1.0;
   let brightness = (40 + heat * 0.3) * ((new Date().getHours() >= 6 && new Date().getHours() < 20) ? 1 : 0.6);
-  let twinkle = 1 + Math.sin(twinklePulse) * 0.2;
-
-  if (speed > 1.5) {
-    brightness = (40 + heat * 0.3) * twinkle;
-  }
 
   if (graceProgress > 0) {
-    let graceHue = 45 + Math.sin(pulse * 1.5) * 5;
-    hue = lerpHue(hue, graceHue, graceProgress * 0.1);
     sizeMultiplier = 1.0 - (0.15 * graceProgress);
   }
 
