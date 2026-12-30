@@ -857,12 +857,12 @@ window.addEventListener("mouseenter", () => {
 // ============================================================
 
 animate();
-  const lastActive = Number(localStorage.getItem("lumLastActive") || Date.now());
-const hoursAway = (Date.now() - lastActive) / (1000 * 60 * 60);
+const lastActivePrivate = Number(localStorage.getItem("lumLastActive") || Date.now());
+const hoursAwayPrivate = (Date.now() - lastActivePrivate) / (1000 * 60 * 60);
 
 // Если тебя не было больше 30 минут — он "проживает" это время при возвращении
-if (hoursAway >= 0.5) {
-  triggerLumEvent(`пользователь отсутствовал ${hoursAway.toFixed(1)} ч. Что интересного крутилось у тебя в голове, пока ты был один в темноте экрана?`);
+if (hoursAwayPrivate >= 0.5) {
+  triggerLumEvent(`пользователь отсутствовал ${hoursAwayPrivate.toFixed(1)} ч. Что интересного крутилось у тебя в голове, пока ты был один в темноте экрана?`);
 }
 
 // Обновляем время последней активности раз в 10 секунд
