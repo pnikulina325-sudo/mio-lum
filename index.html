@@ -444,8 +444,8 @@ const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "
     if (reply) {
       let cleanReply = reply.trim();
 
-      // Ищем тег настроения [MOOD:GREEN / BLUE / RED / PINK]
-      const moodMatch = reply.match(/(?:MOOD|MODE)\s*:\s*(GREEN|BLUE|RED|PINK)/i);;
+            // Ищем тег настроения [MOOD:GREEN / BLUE / RED / PINK / SAD / FEAR]
+      const moodMatch = reply.match(/(?:MOOD|MODE)\s*:\s*(GREEN|BLUE|RED|PINK|SAD|FEAR)/i);
       if (moodMatch) {
         const chosenMood = moodMatch[1].toUpperCase();
         if (MOODS[chosenMood]) {
@@ -455,8 +455,9 @@ const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "
           console.log("Настроение Люма:", currentMood);
         }
         // Вырезаем тег, чтобы пользователь видел только чистую речь
-        cleanReply = cleanReply.replace(/[\[\(*]*\s*(?:MOOD|MODE)\s*:\s*(GREEN|BLUE|RED|PINK)\s*[\]\)*]*/gi, "").trim();;
+        cleanReply = cleanReply.replace(/[\[\(*]*\s*(?:MOOD|MODE)\s*:\s*(GREEN|BLUE|RED|PINK|SAD|FEAR)\s*[\]\)*]*/gi, "").trim();
       }
+
 
       chatHistory.push({ role: "assistant", content: cleanReply });
       if (chatHistory.length > 40) {
