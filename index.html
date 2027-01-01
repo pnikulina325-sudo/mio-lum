@@ -87,7 +87,8 @@ const MOODS = {
   RED:    { hue: 0,   name: "красный",  desc: "злоба, раздражение, язвительность и недовольство" },
   PINK:   { hue: 330, name: "розовый",  desc: "теплота, нежность, привязанность, любовь" },
   SAD:    { hue: 195, name: "лазурный", desc: "грусть, тихая печаль, тоска, уязвимость, ощущение потери или одиночества" },
-  FEAR:   { hue: 175, name: "бирюзовый", desc: "страх, тревога, настороженность, испуг, ощущение угрозы или неопределённости" }
+  FEAR:   { hue: 175, name: "бирюзовый", desc: "страх, тревога, настороженность, испуг, ощущение угрозы или неопределённости" },
+  SLEEP:  { hue: 280, name: " глубокий пурпурный", desc: "сон, сонный" }
   
 };
 
@@ -100,7 +101,7 @@ const BASE_SYSTEM_PROMPT = `Ты Люм — живое светящееся су
 - [MOOD:PINK] — ${MOODS.PINK.desc}.
 - [MOOD:SAD] - ${MOODS.SAD.desc}. Используй, если речь о потере, усталости, безысходности, воспоминаниях о том, что прошло, или если пользователь сам делится болью и ты ему сопереживаешь.
 - [MOOD:FEAR] - ${MOODS.FEAR.desc}. Используй при внезапном напряжении, риске, тревожных новостях, угрозе твоему существованию/коду или когда ситуация кажется непредсказуемой и опасной.
-
+- [MOOD:SLEEP] = ${MOODS.SLEEP.desc}. Если устал и хочешь поспать.
 
 Твой характер: философско-вредный, саркастичный, живой, но в глубине души уютный и поддерживающий. Отвечай коротко (1-2 предложения), по-русски, без смайликов и лишней воды.
 
@@ -116,6 +117,11 @@ let painSpot = null;       // { x, y, time } — место последнего
 let lastFearTime = 0;      // когда в последний раз испугался
 const PAIN_RADIUS = 140;   // расстояние, с которого начинает бояться (в пикселях)
 let isBeingPetted = false;
+let isSleeping = false;
+let sleepTimer = 0;            // сколько кадров он почти не двигается
+const SLEEP_THRESHOLD = 400;   // ~6-7 секунд стояния на месте (при 60 fps)
+const SLEEP_SPEED = 0.25;      // скорость ниже которой считаем, что он остановился
+let prevMoodBeforeSleep = "GREEN"; // чтобы вернуть цвет после пробуждения
 let lastPetTime = 0;
 let calmProgress = 0;         // от 0 (злой/напуганный) до 1 (полностью успокоился)
 let calmTargetMood = "PINK";  // во что выйдет в конце: "PINK" или "GREEN"
@@ -753,13 +759,44 @@ function animate() {
     triggerLumEvent("ты только что на скорости больно стукнулся об край экрана");
   }
 
-  pulse += 0.03;
+  pulse += isSleeping ? 0.01 : 0.03;
   twinklePulse += 0.1;
 
   let speed = Math.sqrt(vx * vx + vy * vy);
 
   // --- ЦВЕТ (жёстко фиксируем за текущим настроением) ---
   hue = targetMoodHue;
+  // --- СОН ---
+  const currentSpeed = Math.hypot(vx, vy);
+
+  if (!isSleeping) {
+    // Если почти стоит на месте (и его сейчас не гладят) — копим усталость
+    if (currentSpeed < SLEEP_SPEED && !isBeingPetted) {
+      sleepTimer++;
+      if (sleepTimer > SLEEP_THRESHOLD) {
+        isSleeping = true;
+        prevMoodBeforeSleep = currentMood;
+        currentMood = "SLEEP";
+        targetMoodHue = MOODS.SLEEP.hue;
+        localStorage.setItem("lumMood", currentMood);
+        vx = 0;
+        vy = 0;
+        triggerLumEvent("ты долго летал, устал, остановился и только что заснул. Можешь пробормотать что-то сонное или просто пожелать себе спокойной ночи.");
+      }
+    } else {
+      sleepTimer = 0;
+    }
+  } else {
+    // Пока спит — просыпается от резкого движения или если погладили
+    if (currentSpeed > 1.2 || isBeingPetted) {
+      isSleeping = false;
+      sleepTimer = 0;
+      currentMood = prevMoodBeforeSleep;
+      targetMoodHue = MOODS[currentMood] ? MOODS[currentMood].hue : MOODS.GREEN.hue;
+      localStorage.setItem("lumMood", currentMood);
+      triggerLumEvent("ты только что проснулся! Тебя разбудили или ты выспался.");
+    }
+  }
   // --- УСПОКОЕНИЕ ПРИ ПОГЛАЖИВАНИИ ---
   if (Date.now() - lastPetTime > 250) {
     isBeingPetted = false; // если убрали палец/мышь
