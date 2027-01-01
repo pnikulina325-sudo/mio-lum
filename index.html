@@ -478,7 +478,7 @@ const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "
   : "";
 
 const worldContext = worldMemory.length
-  ? `\n\nВот что ты недавно сам узнал, гуляя по интернету (можешь иногда к месту упоминать это в разговоре):\n${worldMemory.slice(-5).map(m => `- [${m.date}] ${m.text}`).join("\n")}`
+  ? `\n\nВОТ ТВОЯ РЕАЛЬНАЯ ПАМЯТЬ ИЗ ВИКИПЕДИИ (ты действительно это прочитал и запомнил, обязательно упоминай и пересказывай эти факты, если тебя спрашивают, что ты читал):\n${worldMemory.slice(-5).map(m => `- [${m.date}] ${m.text}`).join("\n")}`
   : "";
   try {
     const response = await fetch(WORKER_URL, {
