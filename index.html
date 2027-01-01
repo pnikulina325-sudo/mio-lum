@@ -102,7 +102,7 @@ if (new URLSearchParams(window.location.search).get("key") === CREATOR_KEY) {
 async function loadWorldMemory() {
   try {
     // Замени URL на адрес твоего воркера, если он отличается
-    const res = await fetch("https://игристый-мечта-c7be.pnikulina325.workers.dev/memory");
+    const res = await fetch("https://sparkling-dream-c7be.pnikulina325.workers.dev/memory");
     if (!res.ok) return;
     const data = await res.json();
     if (Array.isArray(data)) {
