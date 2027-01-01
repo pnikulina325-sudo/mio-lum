@@ -695,7 +695,7 @@ function animate() {
   if (y < margin) vy += steer;
   if (y > canvas.height - margin) vy -= steer;
 
-      // 2. Объезжает конкретные места, где раньше больно ударился (и боится на скорости)
+  // 2. Объезжает конкретные места, где раньше больно ударился (и боится на скорости)
   for (let i = window.lumDangerZones.length - 1; i >= 0; i--) {
     const z = window.lumDangerZones[i];
     const dx = x - z.x;
@@ -706,7 +706,7 @@ function animate() {
     if (dist < PAIN_RADIUS && dist > 1) {
       vx += (dx / dist) * 0.1;
       vy += (dy / dist) * 0.1;
-
+    }}
       // Если подлетает к больному месту на скорости — пугается (бирюзовый) и резко тормозит
       if (speedNow > 2.5 && Date.now() - lastFearTime > FEAR_COOLDOWN_MS) {
         lastFearTime = Date.now();
