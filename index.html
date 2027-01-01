@@ -473,12 +473,13 @@ if (
   const moodContext = `\n\nСЕЙЧАС ТВОЁ НАСТРОЕНИЕ: ${currentMood} (${MOODS[currentMood].desc}). Помни об этом и меняй его, только если есть повод.`;
 const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "[]");
   const thoughtsContext = savedThoughts.length
-    const worldContext = worldMemory.length
+  ? `\n\nТвои недавние личные мысли, которые крутились у тебя в голове (можешь упомянуть их, если спросят, о чём ты думаешь):\n` +
+    savedThoughts.map(t => `- (${t.time}) ${t.text}`).join("\n")
+  : "";
+
+const worldContext = worldMemory.length
   ? `\n\nВот что ты недавно сам узнал, гуляя по интернету (можешь иногда к месту упоминать это в разговоре):\n${worldMemory.slice(-5).map(m => `- [${m.date}] ${m.text}`).join("\n")}`
   : "";
-    ? `\n\nТвои недавние личные мысли, которые крутились у тебя в голове (можешь упомянуть их, если спросят, о чём ты думаешь):\n` +
-      savedThoughts.map(t => `- (${t.time}) ${t.text}`).join("\n")
-    : "";
   try {
     const response = await fetch(WORKER_URL, {
       method: "POST",
