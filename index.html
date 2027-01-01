@@ -702,11 +702,11 @@ function animate() {
     const dy = y - z.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     const speedNow = Math.sqrt(vx * vx + vy * vy);
-
+  }
     if (dist < PAIN_RADIUS && dist > 1) {
       vx += (dx / dist) * 0.1;
       vy += (dy / dist) * 0.1;
-    }}
+    }
       // Если подлетает к больному месту на скорости — пугается (бирюзовый) и резко тормозит
       if (speedNow > 2.5 && Date.now() - lastFearTime > FEAR_COOLDOWN_MS) {
         lastFearTime = Date.now();
