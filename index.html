@@ -115,6 +115,11 @@ const BASE_SYSTEM_PROMPT = `Ты Люм — живое светящееся су
 let painSpot = null;       // { x, y, time } — место последнего сильного удара
 let lastFearTime = 0;      // когда в последний раз испугался
 const PAIN_RADIUS = 140;   // расстояние, с которого начинает бояться (в пикселях)
+let isBeingPetted = false;
+let lastPetTime = 0;
+let calmProgress = 0;         // от 0 (злой/напуганный) до 1 (полностью успокоился)
+let calmTargetMood = "PINK";  // во что выйдет в конце: "PINK" или "GREEN"
+let calmEventSent = false;    // чтобы не спамить нейронку во время одного поглаживания
 const PAIN_MEMORY_MS = 60000; // сколько помнит травму (60 сек)
 const FEAR_COOLDOWN_MS = 5000; // пауза между срабатываниями страха (5 сек)
 
@@ -333,6 +338,11 @@ function interact(px, py) {
   }
 
   heat = Math.min(100, heat + 10);
+  const distToPointer = Math.hypot(px - x, py - y);
+  if (distToPointer < 70) { // радиус, в котором чувствует прикосновение
+    isBeingPetted = true;
+    lastPetTime = Date.now();
+  }
 
   if (Math.random() < 0.1) {
     favoriteSpots.push({ x: px, y: py });
@@ -750,6 +760,54 @@ function animate() {
 
   // --- ЦВЕТ (жёстко фиксируем за текущим настроением) ---
   hue = targetMoodHue;
+  // --- УСПОКОЕНИЕ ПРИ ПОГЛАЖИВАНИИ ---
+  if (Date.now() - lastPetTime > 250) {
+    isBeingPetted = false; // если убрали палец/мышь
+  }
+
+  const isUpset = currentMood === "RED" || currentMood === "FEAR" || currentMood === "SAD";
+
+  if (isBeingPetted && isUpset) {
+    // Плавно тормозим, чтобы ему было приятно и он не улетал от руки
+    vx *= 0.92;
+    vy *= 0.92;
+
+    // Копим спокойствие (примерно за 2–3 секунды доходит до 1)
+    calmProgress = Math.min(1, calmProgress + 0.008);
+
+    // Плавный цвет: красный/тревожный (0) -> оранжевый (30) -> розовый (330) или зелёный (120)
+    if (calmProgress < 0.5) {
+      // Первая половина: от красного (0) к тёплому оранжевому (35)
+      const t = calmProgress / 0.5;
+      hue = 0 + t * 35;
+    } else {
+      // Вторая половина: от оранжевого к розовому (330) или зелёному (120)
+      const t = (calmProgress - 0.5) / 0.5;
+      const targetHue = calmTargetMood === "PINK" ? 330 : 120;
+      hue = 35 + t * (targetHue - 35);
+    }
+
+    // Когда полностью успокоился — фиксируем настроение и говорим нейронке
+    if (calmProgress >= 1 && !calmEventSent) {
+      calmEventSent = true;
+      currentMood = calmTargetMood;
+      targetMoodHue = MOODS[currentMood].hue;
+      localStorage.setItem("lumMood", currentMood);
+      // На следующий раз чередуем розовое и зелёное
+      calmTargetMood = calmTargetMood === "PINK" ? "GREEN" : "PINK";
+
+      triggerLumEvent(
+        currentMood === "PINK"
+          ? "ты только что злился или боялся, но тебя ласково погладили, ты успокоился и почувствовал тепло и любовь"
+          : "ты только что злился или боялся, но тебя ласково погладили, тебе стало хорошо и радостно"
+      );
+    }
+  } else {
+    // Если не гладят — постепенно возвращаем обычный цвет настроения
+    calmProgress = Math.max(0, calmProgress - 0.01);
+    if (!isBeingPetted) calmEventSent = false;
+    hue = targetMoodHue;
+  }
 
   let sizeMultiplier = 1.0;
   let brightness = (40 + heat * 0.3) * ((new Date().getHours() >= 6 && new Date().getHours() < 20) ? 1 : 0.6);
