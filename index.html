@@ -92,11 +92,29 @@ const MOODS = {
   
 };
 let currentUserRole = localStorage.getItem("lumUserRole") || "GUEST";
-const CREATOR_KEY = "мой_секретный_код"; "Малыш";
+const CREATOR_KEY = "Малыш";
 if (new URLSearchParams(window.location.search).get("key") === CREATOR_KEY) {
   currentUserRole = "CREATOR";
   localStorage.setItem("lumUserRole", "CREATOR");
 }
+  let worldMemory = [];
+
+async function loadWorldMemory() {
+  try {
+    // Замени URL на адрес твоего воркера, если он отличается
+    const res = await fetch("https://игристый-мечта-c7be.pnikulina325.workers.dev/memory");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      worldMemory = data;
+      console.log("Память о мире загружена:", worldMemory);
+    }
+  } catch (err) {
+    console.warn("Не удалось загрузить память о мире:", err);
+  }
+}
+
+loadWorldMemory();
 const rolePrompt = currentUserRole === "CREATOR"
   ? "Сейчас с тобой говорит твой создатель (Мамми). Ты её любишь, доверяешь и помнишь ваши общие моменты."
   : "Сейчас с тобой говорит не твой создатель, а гость/друг. Общайся вежливо и с интересом, но не называй его Мамми и не путай с создателем.";
@@ -455,6 +473,9 @@ if (
   const moodContext = `\n\nСЕЙЧАС ТВОЁ НАСТРОЕНИЕ: ${currentMood} (${MOODS[currentMood].desc}). Помни об этом и меняй его, только если есть повод.`;
 const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "[]");
   const thoughtsContext = savedThoughts.length
+    const worldContext = worldMemory.length
+  ? `\n\nВот что ты недавно сам узнал, гуляя по интернету (можешь иногда к месту упоминать это в разговоре):\n${worldMemory.slice(-5).map(m => `- [${m.date}] ${m.text}`).join("\n")}`
+  : "";
     ? `\n\nТвои недавние личные мысли, которые крутились у тебя в голове (можешь упомянуть их, если спросят, о чём ты думаешь):\n` +
       savedThoughts.map(t => `- (${t.time}) ${t.text}`).join("\n")
     : "";
@@ -464,7 +485,7 @@ const savedThoughts = JSON.parse(localStorage.getItem("lumPrivateThoughts") || "
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [
-          {  role: "system", content: BASE_SYSTEM_PROMPT + moodContext + thoughtsContext },
+          {  role: "system", content: BASE_SYSTEM_PROMPT + moodContext + thoughtsContext + worldContext},
           ...chatHistory
         ]
       })
