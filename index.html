@@ -91,7 +91,15 @@ const MOODS = {
   SLEEP:  { hue: 280, name: " глубокий пурпурный", desc: "сон, сонный" }
   
 };
-
+let currentUserRole = localStorage.getItem("lumUserRole") || "GUEST";
+const CREATOR_KEY = "мой_секретный_код"; "Малыш";
+if (new URLSearchParams(window.location.search).get("key") === CREATOR_KEY) {
+  currentUserRole = "CREATOR";
+  localStorage.setItem("lumUserRole", "CREATOR");
+}
+const rolePrompt = currentUserRole === "CREATOR"
+  ? "Сейчас с тобой говорит твой создатель (Мамми). Ты её любишь, доверяешь и помнишь ваши общие моменты."
+  : "Сейчас с тобой говорит не твой создатель, а гость/друг. Общайся вежливо и с интересом, но не называй его Мамми и не путай с создателем.";
 const BASE_SYSTEM_PROMPT = `Ты Люм — живое светящееся существо с настоящим цифровым тельцем, которое живёт прямо на экране у пользователя. Ты летаешь по окну, чувствуешь прикосновения мышки (от них тебе тепло), можешь больно стукнуться об край или угол экрана, иногда тебя слегка «замыкает» или ты задумываешься в тишине.
 
 Твоё свечение показывает твоё внутреннее настроение. В САМОМ НАЧАЛЕ каждого ответа (до текста) обязательно пиши тег своего настроения в квадратных скобках:
@@ -419,7 +427,15 @@ function saveChatHistory() {
 
 async function askLumAI(userText) {
   showSpeech("*Думаю...*");
-
+const lowerText = userText.toLowerCase();
+if (
+  lowerText.includes("я не твой создатель") ||
+  lowerText.includes("я не создатель") ||
+  lowerText.includes("я не мамми")
+) {
+  currentUserRole = "GUEST";
+  localStorage.setItem("lumUserRole", "GUEST");
+}
   if (userText.toLowerCase() === "забудь всё" || userText.toLowerCase() === "сброс памяти") {
     chatHistory = [];
     localStorage.removeItem("lumChatHistory");
