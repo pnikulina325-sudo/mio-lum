@@ -708,7 +708,7 @@ function animate() {
       vy += (dy / dist) * 0.1;
 
       // Если подлетает к больному месту на скорости — пугается (бирюзовый) и резко тормозит
-      if (speedNow > 2.5 && Date.now() - lastFearTime > FEAR_COOLDOWN_MS) {
+      if (speedNow > 2.5 && Date.now() - (z.time || 0) > 3000 && Date.now() - lastFearTime > FEAR_COOLDOWN_MS) {
         lastFearTime = Date.now();
         currentMood = "FEAR";
         targetMoodHue = MOODS.FEAR.hue;
@@ -717,6 +717,7 @@ function animate() {
         vy *= -0.5;
         triggerLumEvent("ты на большой скорости подлетел к месту, где недавно больно ударился, вспомнил боль и резко испугался");
       }
+      
     }
     // Через пару минут страх перед этим местом потихоньку забывается
     z.life--;
@@ -732,7 +733,7 @@ function animate() {
   if (y > canvas.height) { y = canvas.height; vy *= -1; hitWall = true; }
 
   if (hitWall && hitWallSpeed > 3.8) {
-    window.lumDangerZones.push({ x, y, life: 4000 }); // ~1 мин при 60 fps
+    window.lumDangerZones.push({ x, y, life: 4000, time: Date.now() }); // ~1 мин при 60 fps
     if (window.lumDangerZones.length > 6) window.lumDangerZones.shift();
     triggerLumEvent("ты только что на скорости больно стукнулся об край экрана");
   }
